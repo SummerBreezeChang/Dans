@@ -234,6 +234,28 @@ describe('the story by text', () => {
     expect(taskNow('task-1')['owner']).toBe('henry');
   });
 
+  it('sends the check-in and its card only to the phone that asks, and the answer counts this week', async () => {
+    vi.stubEnv('SMS_SANDBOX_TO', '+14155550000');
+    tables['care_caregivers']!.find((p: any) => p.id === 'summer')!['phone'] = '+14155550000';
+    const sent: any[] = [];
+    vi.stubGlobal('fetch', async (_u: string, o: any) => { sent.push(JSON.parse(o.body)); return new Response(JSON.stringify({ chat: { message: { id: `m${sent.length}` } } }), { status: 200 }); });
+    const { circleText } = await import('./circleText.server');
+    expect(await circleText('+14155550000', 'monday', 'ev-mon')).toBe('checkin');
+    expect(sent.map(b => b.to[0])).toEqual(['+14155550000', '+14155550000']);
+    expect(sent[0].message.parts[0].value).toContain('same as last week?');
+    expect(sent[1].message.parts[0]).toMatchObject({ type: 'link' });
+    expect(sent[1].message.parts[0].value).toMatch(/\/checkin\/[a-z]+$/);
+
+    const id = sent[1].message.parts[0].value.split('/').pop();
+    const { saveWeekAnswer, freeThisWeek } = await import('./checkin.server');
+    const { weekStart } = await import('./checkin');
+    const { todayInWeek } = await import('./reminders.server');
+    const { supabaseAdmin: db } = await import('@/integrations/supabase/client.server');
+    await saveWeekAnswer(db as never, { person: id, week: weekStart(todayInWeek().date), answer: 'changed', presets: { helps: null, availability: ['2-Morning'], cap: 2 } }, 'a');
+    const person = tables['care_caregivers']!.find((p: any) => p.id === id) as any;
+    expect((await freeThisWeek(db as never, [person])).get(id)).toEqual(['2-Morning']);
+  });
+
   it('removing someone frees their jobs and leaves the lead', async () => {
     vi.stubEnv('SETUP_CODE', 'storycode');
     const { editHelper } = await import('./setup.server');
