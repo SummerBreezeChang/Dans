@@ -1,4 +1,4 @@
-import { homeCircle, inCircle, loadCircles } from './circles';
+import { homeCircle, inCircle, loadCircles, patientName } from './circles';
 import { parseAskRef, routeText, sendOnce, toE164 } from './linq.server';
 
 // Three things anyone in a circle can text at any time:
@@ -73,6 +73,11 @@ export async function circleText(from: string, text: string, eventId: string): P
   }
   if (!mine.length) return null;
   const circles = await loadCircles(db);
+  // One phone can be in several circles. A TEAM message belongs to the one Dans last asked about on it.
+  if (command.kind === 'team' && mine.length > 1) {
+    const lastAsked = (cg ?? []).find((p: any) => p.id === parseAskRef((asks ?? [])[0]?.recipient ?? '')?.personId);
+    mine = [...mine].sort((a: any, b: any) => Number(circles.of(b).id === circles.of(lastAsked ?? {}).id) - Number(circles.of(a).id === circles.of(lastAsked ?? {}).id));
+  }
 
   if (command.kind === 'week') {
     const { data: tasks } = await db.from('care_tasks').select('*');
@@ -81,7 +86,7 @@ export async function circleText(from: string, text: string, eventId: string): P
       const circle = circles.of(me);
       if (seen.has(circle.id)) continue;
       seen.add(circle.id);
-      await sendOnce(`wh:${eventId}:week:${circle.id}`, from, weekText(circle.patient, me, circle, inCircle(cg as any[], circle.id), inCircle(tasks as any[], circle.id)));
+      await sendOnce(`wh:${eventId}:week:${circle.id}`, from, weekText(patientName(circle), me, circle, inCircle(cg as any[], circle.id), inCircle(tasks as any[], circle.id)));
     }
     return 'week';
   }
@@ -95,7 +100,7 @@ export async function circleText(from: string, text: string, eventId: string): P
       const route = routeText(p.phone, p.name, undefined, circles.label(circle));
       // While testing from one phone, people not yet connected arrive there with their name on the front.
       if (!route) continue;
-      if ((await sendOnce(`wh:${eventId}:team:${p.id}`, route.to, `${route.prefix}${first(me.name)} to ${circle.patient}'s circle: ${command.words}`))?.ok) sent++;
+      if ((await sendOnce(`wh:${eventId}:team:${p.id}`, route.to, `${route.prefix}${first(me.name)} to ${patientName(circle)}'s circle: ${command.words}`))?.ok) sent++;
     }
     await sendOnce(`wh:${eventId}:team`, from, sent ? `Sent to ${sent} ${sent === 1 ? 'person' : 'people'} in the circle.` : 'Nobody else in the circle is connected yet.');
     return 'team';
