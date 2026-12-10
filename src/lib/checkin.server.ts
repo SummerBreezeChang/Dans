@@ -77,6 +77,13 @@ export async function sendCheckinTo(db: Db, to: string, person: Caregiver, label
   return r.ok;
 }
 
+/** Who Dans may ask for something new: once the check-in has gone out, only the people who answered it. */
+export async function askable(db: Db, circle: string, rows: any[], now = new Date()) {
+  const week = thisWeek(now);
+  const [answers, asked] = await Promise.all([weekAnswers(db, week), checkinWentOut(db, week, circle)]);
+  return applyAnswers(peopleFromRows(rows), answers, asked);
+}
+
 /** Everyone's free times as they stand this week: a new answer to the check-in wins over their usual week. */
 export async function freeThisWeek(db: Db, rows: { id: string; availability: string[] }[], now = new Date()) {
   const answers = await weekAnswers(db, thisWeek(now));
@@ -116,7 +123,8 @@ export async function matchThisWeek(now = new Date(), only?: string) {
     all.push(...assigned.map(t => ({ id: t.id, owner: t.owner! })));
     open += left;
     if (!settings?.live_sms) continue;
-    for (const t of assigned) {
+    // One text a person. With several jobs it arrives as a numbered list.
+    for (const t of assigned.filter((x, i) => assigned.findIndex(y => y.owner === x.owner) === i)) {
       const person = (cg ?? []).find((c: any) => c.id === t.owner);
       const route = person ? routeText(person.phone, person.name, undefined, circles.label(circle)) : null;
       if (!person || !route) continue;

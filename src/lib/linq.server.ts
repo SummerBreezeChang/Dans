@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 import { practice } from './practice/context.server';
+import { byWhen, loadCircles, patientName } from './circles';
+import { listAnswerLine, listQuestion } from './jobList';
 
 export function toE164(raw: string | undefined | null): string | null {
   if (!raw) return null;
@@ -116,12 +118,27 @@ export async function sendAsk(key: string, to: string, question: string, typedAn
   const { error } = await supabaseAdmin.from('care_sms_log').insert({ key, recipient });
   if (error) return { ok: false, duplicate: true };
 
+  // More than one job waiting on this person: ask about all of them in one numbered list.
+  let ids = taskId;
+  if (kind === 'helper' && !key.startsWith('remind:')) {
+    const { data } = await supabaseAdmin.from('care_tasks').select('id,title,day,time,circle').eq('owner', personId).eq('status', 'assigned').eq('published', true);
+    const waiting = [...(data ?? [])].sort(byWhen);
+    if (waiting.length > 1 && waiting.some(t => t.id === taskId)) {
+      const { data: who } = await supabaseAdmin.from('care_caregivers').select('name').eq('id', personId).maybeSingle();
+      const circle = (await loadCircles(supabaseAdmin)).of(waiting[0] as { circle?: string });
+      const tag = /^\[[^\]]*\]\s*/.exec(question)?.[0] ?? '';
+      question = tag + listQuestion(who?.name ?? personId, waiting, patientName(circle));
+      typedAnswers = listAnswerLine;
+      ids = waiting.map(t => t.id).join(',');
+    }
+  }
+
   const first = await post('/chats', { from, to: [recipient], message: { parts: [{ type: 'text', value: `${question}\n\n${typedAnswers}` }], idempotency_key: keyToUuid(key) } });
   await supabaseAdmin.from('care_sms_log').update({ ok: first.ok }).eq('key', key);
   if (!first.ok) return { ok: false, ...(first.status ? { status: first.status } : {}) };
 
   const questionId: string | undefined = first.json?.chat?.message?.id ?? first.json?.message?.id ?? first.json?.message_id;
-  const ref = askRef(taskId, personId, recipient, kind);
+  const ref = askRef(ids, personId, recipient, kind);
   const rows = [{ key: `ask:${questionId ?? key}`, recipient: ref, ok: true }];
   await supabaseAdmin.from('care_sms_log').upsert(rows, { onConflict: 'key' });
   return { ok: true };
