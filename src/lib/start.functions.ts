@@ -86,7 +86,7 @@ export const sendNote = createServerFn({ method: 'POST' })
     if (error) return { ok: false };
     const [prefs, { data: lead }] = await Promise.all([loadPrefs(db), db.from('care_caregivers').select('name,phone').eq('id', leadId).maybeSingle()]);
     const route = lead ? routeText(lead.phone, lead.name) : null;
-    if (prefs.note && lead && route) await sendOnce(`note:${Date.now()}`, route.to, `${route.prefix}${lead.name.split(' ')[0]}, Maya says: ${data.text}`);
+    if (prefs.note && lead && route) await sendOnce(`note:${Date.now()}`, route.to, `${route.prefix}${lead.name.split(' ')[0]}, Maya says: ${data.text}\n\nReply ADD to put it on the week, or SKIP.`);
     return { ok: true };
   });
 
@@ -106,9 +106,17 @@ export const resolveRequest = createServerFn({ method: 'POST' })
     const { guard } = await import('./auth.server');
     await guard('owner');
     const { supabaseAdmin: db } = await import('@/integrations/supabase/client.server');
-    const { data: note } = await db.from('care_activity').select('id').eq('id', data.id).eq('title', noteTitle).maybeSingle();
+    const { data: note } = await db.from('care_activity').select('id,detail').eq('id', data.id).eq('title', noteTitle).maybeSingle();
     if (!note) return { ok: false };
-    const { error } = await db.from('care_activity').insert({ title: data.action === 'added' ? addedTitle : declinedTitle, detail: resolutionDetail(data.id, data.taskId) });
+    let taskId = data.taskId;
+    if (data.action === 'added' && !taskId) {
+      const { addRequest } = await import('./flow.server');
+      const { loadCircles } = await import('./circles');
+      const made = await addRequest(db as never, (await loadCircles(db as never)).of({ circle: homeCircle }), String(note.detail ?? ''));
+      if (!made) return { ok: false };
+      taskId = made.taskId;
+    }
+    const { error } = await db.from('care_activity').insert({ title: data.action === 'added' ? addedTitle : declinedTitle, detail: resolutionDetail(data.id, taskId) });
     return { ok: !error };
   });
 

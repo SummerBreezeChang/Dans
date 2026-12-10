@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { getHandover, getRequests, resolveRequest, takeOver } from '@/lib/start.functions';
 import { useCare } from '@/lib/careStore';
-import { readRequest, requestCategory, requestTitle, type Request } from '@/lib/requests';
-import { minutes, whenLabel } from '@/lib/week';
+import { readRequest, requestTitle, type Request } from '@/lib/requests';
+import { whenLabel } from '@/lib/week';
 
 // Maya asks. Summer sees it here and decides with one tap. Then Dans assigns it like any task.
 
@@ -19,10 +19,7 @@ export function useRequests() {
   return { items, pull };
 }
 
-const slotFor = (time: string) => (minutes(time) < 720 ? 'Morning' : minutes(time) < 1020 ? 'Afternoon' : 'Evening') as 'Morning' | 'Afternoon' | 'Evening';
-
 export function Requests({ title = 'Maya asked' }: { title?: string }) {
-  const { addDemoTask } = useCare();
   const { items, pull } = useRequests();
   const [busy, setBusy] = useState<string>();
   const [failed, setFailed] = useState(false);
@@ -32,12 +29,7 @@ export function Requests({ title = 'Maya asked' }: { title?: string }) {
   const decide = async (r: Request, action: 'added' | 'declined') => {
     setBusy(r.id); setFailed(false);
     try {
-      let taskId: string | undefined;
-      if (action === 'added') {
-        const g = readRequest(r.text);
-        taskId = await addDemoTask({ title: requestTitle[g.help], category: requestCategory[g.help], day: g.day, slot: slotFor(g.time), time: g.time });
-      }
-      const res = await resolveRequest({ data: { id: r.id, action, ...(taskId ? { taskId } : {}) } });
+      const res = await resolveRequest({ data: { id: r.id, action } });
       if (!res.ok) setFailed(true);
       await pull();
     } catch { setFailed(true); }

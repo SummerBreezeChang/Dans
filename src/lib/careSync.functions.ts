@@ -9,7 +9,7 @@ export const getCareSync = createServerFn({ method: 'GET' }).handler(async () =>
     await guard('owner');
   const { supabaseAdmin: db } = await import('@/integrations/supabase/client.server');
   const [t, a, s, p] = await Promise.all([
-    db.from('care_tasks').select('id,title,day,slot,time,published,owner,status,declined_by,updated_at').eq('circle', homeCircle),
+    db.from('care_tasks').select('id,title,category,day,slot,time,published,owner,status,declined_by,updated_at').eq('circle', homeCircle),
     db.from('care_activity').select('id,title,detail,created_at').eq('circle', homeCircle).order('created_at', { ascending: false }).limit(20),
     db.from('care_settings').select('live_sms').eq('id', 1).maybeSingle(),
     // Times change by text, so the screen reads them from here, not from this phone's copy.
