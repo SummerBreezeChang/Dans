@@ -256,6 +256,43 @@ describe('the story by text', () => {
     expect((await freeThisWeek(db as never, [person])).get(id)).toEqual(['2-Morning']);
   });
 
+  it('moves an away helper’s jobs to someone free', async () => {
+    tables['care_settings'] = [{ id: 1, live_sms: true }];
+    const { releaseWeek } = await import('./flow.server');
+    const { supabaseAdmin: db } = await import('@/integrations/supabase/client.server');
+    const task = tables['care_tasks']!.find((t: any) => t.id === 'task-1') as any;
+    Object.assign(task, { owner: 'henry', status: 'assigned', day: 3, slot: 'Morning' });
+    const nancy = tables['care_caregivers']!.find((p: any) => p.id === 'nancy') as any;
+    if (nancy) nancy.availability = ['3-Morning'];
+    const r = await releaseWeek(db as never, { id: 'a', patient: 'Maya', leadId: 'summer' }, 'henry');
+    expect(r.moved + r.open).toBeGreaterThan(0);
+    expect(task.owner).not.toBe('henry');
+    expect(task.declined_by).toContain('henry');
+    expect(tables['care_activity']!.some((a: any) => a.title === 'Henry is away this week')).toBe(true);
+  });
+
+  it('reads away, Maya, add and skip', async () => {
+    const { readCommand } = await import('./circleText.server');
+    expect(readCommand('Nancy is away this week')).toEqual({ kind: 'away', name: 'nancy' });
+    expect(readCommand("I'm not available")).toEqual({ kind: 'away', name: null });
+    expect(readCommand('Maya: I need dinner Thursday')).toEqual({ kind: 'maya', words: 'I need dinner Thursday' });
+    expect(readCommand('ADD')).toEqual({ kind: 'request', add: true });
+    expect(readCommand("can't")).toBeNull();
+  });
+
+  it('adds what Maya asks once the lead says so, and asks someone', async () => {
+    tables['care_settings'] = [{ id: 1, live_sms: true }];
+    tables['care_caregivers']!.find((p: any) => p.id === 'summer')!['phone'] = '+14155550000';
+    const { circleText } = await import('./circleText.server');
+    expect(await circleText('+14155550000', 'Maya: I need dinner Thursday', 'ev-maya')).toBe('maya');
+    const note = tables['care_activity']!.find((a: any) => a.title === 'Maya sent a note') as any;
+    note.id = 'note-0001'; note.created_at = new Date().toISOString();
+    const before = tables['care_tasks']!.length;
+    expect(await circleText('+14155550000', 'add', 'ev-add')).toBe('request');
+    expect(tables['care_tasks']!.length).toBe(before + 1);
+    expect(texts.at(-1)).toContain('Added "Bring Maya a meal"');
+  });
+
   it('removing someone frees their jobs and leaves the lead', async () => {
     vi.stubEnv('SETUP_CODE', 'storycode');
     const { editHelper } = await import('./setup.server');

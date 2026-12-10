@@ -1,3 +1,5 @@
+import { addedTitle, declinedTitle, deriveRequests, noteTitle, resolutionDetail } from './requests';
+import { whenText } from './careSync.functions';
 import { byWhen, homeCircle, inCircle, loadCircles, patientName } from './circles';
 import { parseAskRef, routeText, sendOnce, toE164 } from './linq.server';
 
@@ -11,7 +13,7 @@ const days = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const slots = ['Morning', 'Afternoon', 'Evening'] as const;
 
-export type CircleCommand = { kind: 'week' } | { kind: 'checkin' } | { kind: 'team'; words: string } | { kind: 'free' | 'busy'; days: number[]; slots: string[] };
+export type CircleCommand = { kind: 'week' } | { kind: 'checkin' } | { kind: 'away'; name: string | null } | { kind: 'maya'; words: string } | { kind: 'request'; add: boolean } | { kind: 'team'; words: string } | { kind: 'free' | 'busy'; days: number[]; slots: string[] };
 
 export function readCommand(text: string): CircleCommand | null {
   const said = text.replace(/^\s*\[[^\]]*\]\s*/, '').trim();
@@ -19,6 +21,12 @@ export function readCommand(text: string): CircleCommand | null {
   if (team) return { kind: 'team', words: team[1]!.slice(0, 300) };
   const t = said.toLowerCase().replace(/[.!?]+$/, '');
   if (/^(monday|check ?-?in)$/.test(t)) return { kind: 'checkin' };
+  // "I'm away this week", or the lead saying it for someone: "Nancy is away".
+  const away = /^(?:(?:i'?m|i am) |([a-z]+) is )?(?:away|not available|unavailable|out of town|travell?ing|can[’']?t help)(?: this week)?(?: for work)?$/.exec(t.replace(/’/g, "'"));
+  if (away) return { kind: 'away', name: away[1] ?? null };
+  const maya = /^maya\s*:\s*(.{3,200})$/is.exec(said.trim());
+  if (maya) return { kind: 'maya', words: maya[1]!.trim() };
+  if (t === 'add' || t === 'skip') return { kind: 'request', add: t === 'add' };
   if (/^(week|this week|who'?s doing what|who is doing what)$/.test(t)) return { kind: 'week' };
   const m = /^(?:i'?m |i am )?(free|busy)\b(.*)$/.exec(t);
   if (!m) return null;
@@ -110,6 +118,59 @@ export async function circleText(from: string, text: string, eventId: string): P
     const route = routeText(who.phone, who.name, undefined, circles.label(circles.of(who)));
     await sendCheckinTo(db as never, from, peopleFromRows([who])[0]!, undefined, route && toE164(route.to) === from ? route.prefix : '', eventId);
     return 'checkin';
+  }
+
+  if (command.kind === 'away') {
+    const lead = (mine as any[]).find(p => p.id === circles.of(p).leadId);
+    let who = command.name
+      ? lead && (inCircle(cg as any[], circles.of(lead).id) as any[]).find(p => first(p.name).toLowerCase() === command.name)
+      : (mine as any[]).find(p => p.id !== circles.of(p).leadId);
+    if (!who || who.id === circles.of(who).leadId) {
+      await sendOnce(`wh:${eventId}:away-who`, from, lead ? 'Who is away? Text their name, like "Nancy is away".' : "I couldn't find that name in your circle.");
+      return 'away';
+    }
+    const circle = circles.of(who);
+    await saveWeekAnswer(db as never, { person: who.id, week: weekStart(todayInWeek().date), answer: 'none' }, circle.id);
+    const { releaseWeek } = await import('./flow.server');
+    const r = await releaseWeek(db as never, circle, who.id);
+    // The lead gets the full list from releaseWeek. The person who is away only needs to know it is handled.
+    if (!lead) await sendOnce(`wh:${eventId}:away`, from, `Got it, ${first(who.name)}. You're off this week${r.moved + r.open ? ' and your jobs are being passed on' : ''}.`);
+    else if (!(r.moved + r.open)) await sendOnce(`wh:${eventId}:away`, from, `Got it. ${first(who.name)} is off this week and had no jobs to move.`);
+    return 'away';
+  }
+
+  if (command.kind === 'maya' || command.kind === 'request') {
+    const lead = (mine as any[]).find(p => p.id === circles.of(p).leadId && circles.of(p).id === homeCircle);
+    if (!lead) return null;
+    const circle = circles.of(lead);
+    if (command.kind === 'maya') {
+      await db.from('care_activity').insert({ title: noteTitle, detail: command.words, circle: circle.id });
+      const { readRequest, requestTitle } = await import('./requests');
+      const g = readRequest(command.words);
+      await sendOnce(`wh:${eventId}:maya`, from, `${first(lead.name)}, Maya asks: ${command.words}\n\nI'd add "${requestTitle[g.help]}", ${whenText({ day: g.day, time: g.time })}. Reply ADD or SKIP.`);
+      return 'maya';
+    }
+    const { data: log } = await db.from('care_activity').select('id,title,detail,created_at').eq('circle', circle.id).order('created_at', { ascending: false }).limit(200);
+    const waiting = deriveRequests((log ?? []) as never).find(r => r.status === 'waiting');
+    if (!waiting) {
+      await sendOnce(`wh:${eventId}:request-none`, from, 'Nothing from Maya is waiting.');
+      return 'request';
+    }
+    let line = 'OK, not this time.';
+    let taskId: string | undefined;
+    if (command.add) {
+      const { addRequest } = await import('./flow.server');
+      const made = await addRequest(db as never, circle, waiting.text);
+      if (!made) {
+        await sendOnce(`wh:${eventId}:request-failed`, from, "That didn't save. Reply ADD to try again.");
+        return 'request';
+      }
+      taskId = made.taskId;
+      line = made.who ? `Added "${made.title}", ${made.when}. I asked ${made.who}.` : `Added "${made.title}", ${made.when}. Nobody is free then, so it's open.`;
+    }
+    await db.from('care_activity').insert({ title: command.add ? addedTitle : declinedTitle, detail: resolutionDetail(waiting.id, taskId), circle: circle.id });
+    await sendOnce(`wh:${eventId}:request`, from, line);
+    return 'request';
   }
 
   if (command.kind === 'team') {

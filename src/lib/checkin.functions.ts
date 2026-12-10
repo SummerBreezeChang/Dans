@@ -41,6 +41,10 @@ export const saveCheckin = createServerFn({ method: 'POST' })
     const circle = (await loadCircles(db)).of(person as any);
     if (data.who === circle.leadId) return { ok: false };
     const ok = await saveWeekAnswer(db, { person: data.who, week: weekStart(todayInWeek().date), answer: data.answer, ...(data.answer === 'changed' && data.presets ? { presets: data.presets } : {}) }, circle.id);
+    if (ok && data.answer === 'none') {
+      const { releaseWeek } = await import('./flow.server');
+      await releaseWeek(db as never, circle, data.who);
+    }
     return { ok };
   });
 
