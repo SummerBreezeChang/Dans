@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { addCircleHelper, addCircleNeed, addCircleVisit, removeCircleVisit, assignCircleNeed, editCircleHelper, getCircle, getSetupOpen, getShareAsk, sayYes, startCircle } from '@/lib/setup.functions';
+import { addCircleHelper, addCircleNeed, addCircleVisit, editCircleVisit, removeCircleVisit, assignCircleNeed, editCircleHelper, getCircle, getSetupOpen, getShareAsk, sayYes, startCircle } from '@/lib/setup.functions';
 import { needKinds, type NeedKind } from '@/lib/setup';
-import { helpAround, jobsFor, repeats, visitKinds, type HelpAround } from '@/lib/visits';
-import { TeamHome, TeamShell, TeamSummary, TeamVisits, type TeamTab } from './team';
+import { helpAround, jobsFor, repeats, visitKinds, type HelpAround, type SavedVisit } from '@/lib/visits';
+import { TeamHome, TeamShell, TeamSummary, TeamVisit, TeamVisits, type TeamTab } from './team';
 
 // Starting a new circle on a phone. Drawn in Paper, "9 · Three circles, plan to share". One question per screen.
 
@@ -32,8 +32,8 @@ function Message({ title, body }: { title: string; body: string }) {
   );
 }
 
-export function NewCircle({ circle, keyed, tab }: { circle?: string | undefined; keyed?: string | undefined; tab?: TeamTab | undefined }) {
-  return circle && keyed ? <CirclePage circle={circle} keyed={keyed} tab={tab} /> : <Start />;
+export function NewCircle({ circle, keyed, tab, visit }: { circle?: string | undefined; keyed?: string | undefined; tab?: TeamTab | undefined; visit?: string | undefined }) {
+  return circle && keyed ? <CirclePage circle={circle} keyed={keyed} tab={tab} visit={visit} /> : <Start />;
 }
 
 function Start() {
@@ -92,7 +92,11 @@ function Start() {
 
 type View = NonNullable<Awaited<ReturnType<typeof getCircle>>>;
 
-function CirclePage({ circle, keyed, tab }: { circle: string; keyed: string; tab?: TeamTab | undefined }) {
+function CirclePage({ circle, keyed, tab, visit }: { circle: string; keyed: string; tab?: TeamTab | undefined; visit?: string | undefined }) {
+  const navigate = useNavigate();
+  const [editingVisit, setEditingVisit] = useState<SavedVisit | null>(null);
+  // Set when a save moves to the visit's page, so its note is not cleared on the way.
+  const keepNote = useRef(false);
   const [view, setView] = useState<View | null | undefined>(undefined);
   const [note, setNote] = useState<Record<string, string>>({});
   const [adding, setAdding] = useState(false);
@@ -110,7 +114,7 @@ function CirclePage({ circle, keyed, tab }: { circle: string; keyed: string; tab
   }, [pull]);
 
   // A note about the last tap belongs to the screen it happened on.
-  useEffect(() => { setSaid(''); }, [tab]);
+  useEffect(() => { if (keepNote.current) keepNote.current = false; else setSaid(''); }, [tab, visit]);
 
   if (view === undefined) return <div className="c-join" aria-busy="true" />;
   if (view === null) return <Message title="This link doesn't work" body="Open the one you saved when you built the care team." />;
@@ -134,7 +138,15 @@ function CirclePage({ circle, keyed, tab }: { circle: string; keyed: string; tab
     </div>
   );
 
-  if (planning) return <AddVisit circle={circle} keyed={keyed} patient={patient} onDone={line => { setSaid(line); setPlanning(false); void pull(); }} onBack={() => setPlanning(false)} />;
+  if (planning || editingVisit) {
+    const close = () => { setPlanning(false); setEditingVisit(null); };
+    return <AddVisit circle={circle} keyed={keyed} patient={patient} edit={editingVisit ?? undefined} onBack={close} onDone={async (line, id) => {
+      await pull();
+      keepNote.current = tab !== 'visits' || visit !== id;
+      setSaid(line); close();
+      await navigate({ to: '/new', search: { c: circle, k: keyed, tab: 'visits', v: id } });
+    }} />;
+  }
   if (adding) return <AddNeed circle={circle} keyed={keyed} onDone={line => { setSaid(line); setAdding(false); void pull(); }} onBack={() => setAdding(false)} />;
 
   const ready = view.helpers.some(h => h.joined);
@@ -147,15 +159,20 @@ function CirclePage({ circle, keyed, tab }: { circle: string; keyed: string; tab
     catch { setSaid(failed); }
   };
   const remove = async (id: string) => {
-    try { const r = await removeCircleVisit({ data: { circle, key: keyed, id } }); if (!r.ok) setSaid(failed); await pull(); }
-    catch { setSaid(failed); }
+    try {
+      const r = await removeCircleVisit({ data: { circle, key: keyed, id } });
+      if (!r.ok) { setSaid(failed); return; }
+      await pull();
+      await navigate({ to: '/new', search: { c: circle, k: keyed, tab: 'visits' } });
+    } catch { setSaid(failed); }
   };
   const addVisit = () => { setSaid(''); setPlanning(true); };
   const askOne = () => { setSaid(''); setAdding(true); };
   const shell = (children: ReactNode) => <TeamShell circle={circle} keyed={keyed} tab={at}>{children}</TeamShell>;
   if (at === 'home') return shell(<TeamHome circle={circle} keyed={keyed} view={view} onPick={(t, p) => void pick(t, p)} onAddVisit={addVisit} onAskOne={askOne} said={said} />);
   if (at === 'summary') return shell(<TeamSummary circle={circle} keyed={keyed} view={view} />);
-  if (at === 'visits') return shell(<TeamVisits view={view} onAddVisit={addVisit} onRemove={id => void remove(id)} said={said} />);
+  if (at === 'visits' && visit) return shell(<TeamVisit key={visit} circle={circle} keyed={keyed} view={view} id={visit} onPick={(t, p) => void pick(t, p)} onEdit={() => { setSaid(''); setEditingVisit(view.visits.find(v => v.id === visit) ?? null); }} onRemove={() => void remove(visit)} said={said} />);
+  if (at === 'visits') return shell(<TeamVisits circle={circle} keyed={keyed} view={view} onAddVisit={addVisit} said={said} />);
   return shell(
     <>
         <span className="c-eyebrow">Keep this page's link</span>
@@ -199,14 +216,14 @@ function CirclePage({ circle, keyed, tab }: { circle: string; keyed: string; tab
   );
 }
 
-function AddVisit({ circle, keyed, patient, onDone, onBack }: { circle: string; keyed: string; patient: string; onDone: (line: string) => void; onBack: () => void }) {
+function AddVisit({ circle, keyed, patient, edit, onDone, onBack }: { circle: string; keyed: string; patient: string; edit?: SavedVisit | undefined; onDone: (line: string, id: string) => void; onBack: () => void }) {
   const [step, setStep] = useState(0);
-  const [what, setWhat] = useState<(typeof visitKinds)[number]>('Chemotherapy');
-  const [date, setDate] = useState('');
-  const [time, setTime] = useState('10:00');
-  const [every, setEvery] = useState(0);
-  const [times, setTimes] = useState(6);
-  const [help, setHelp] = useState<HelpAround[]>(['there', 'home', 'meal']);
+  const [what, setWhat] = useState<(typeof visitKinds)[number]>(edit?.what ?? 'Chemotherapy');
+  const [date, setDate] = useState(edit?.date ?? '');
+  const [time, setTime] = useState(edit?.time ?? '10:00');
+  const [every, setEvery] = useState<number>(edit?.every ?? 0);
+  const [times, setTimes] = useState(edit?.every ? edit.times : 6);
+  const [help, setHelp] = useState<HelpAround[]>(edit?.help ?? ['there', 'home', 'meal']);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -214,9 +231,9 @@ function AddVisit({ circle, keyed, patient, onDone, onBack }: { circle: string; 
   const save = async () => {
     setSaving(true); setFailed(false);
     try {
-      const r = await addCircleVisit({ data: { circle, key: keyed, visit } });
+      const r = edit ? await editCircleVisit({ data: { circle, key: keyed, id: edit.id, visit } }) : await addCircleVisit({ data: { circle, key: keyed, visit } });
       if (r.ok) {
-        onDone(!r.jobs ? 'Saved. Dans lists the help on the Monday of that week.' : r.asked.length ? `${r.sent ? 'Asked' : 'Set for'} ${r.asked.join(' and ')}.${r.open ? ` ${r.open} still ${r.open === 1 ? 'needs' : 'need'} someone.` : ''}` : 'Saved. Nobody is free yet.');
+        onDone(!r.jobs ? 'Saved.' : r.asked.length ? `${r.sent ? 'Asked' : 'Set for'} ${r.asked.join(' and ')}.${r.open ? ` ${r.open} still ${r.open === 1 ? 'needs' : 'need'} someone.` : ''}` : 'Saved. Nobody is free yet.', r.id);
         return;
       }
       setFailed(true);
@@ -230,7 +247,7 @@ function AddVisit({ circle, keyed, patient, onDone, onBack }: { circle: string; 
       <div className="c-join-top">
         <div className="c-step"><button type="button" className="c-link" onClick={step ? () => setStep(0) : onBack}>Back</button><span className="c-eyebrow">{step + 1} of 2</span></div>
         {step === 0 ? <>
-          <h1 className="c-title c-title-big text-balance">Add a visit</h1>
+          <h1 className="c-title c-title-big text-balance">{edit ? 'Edit visit' : 'Add a visit'}</h1>
           <div className="c-chips">{visitKinds.map(k => chip(k, what === k, () => setWhat(k)))}</div>
           <label className="c-field">First date<input type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
           <label className="c-field">Time<input type="time" value={time} onChange={e => setTime(e.target.value)} /></label>
@@ -264,7 +281,7 @@ function AddVisit({ circle, keyed, patient, onDone, onBack }: { circle: string; 
         </>}
       </div>
       <div className="c-join-end">
-        <button type="button" className="c-btn c-btn-main c-btn-full" disabled={!date || !time || saving || (step === 1 && !help.length)} onClick={() => (step === 0 ? setStep(1) : void save())}>{step === 0 ? (date ? 'Continue' : 'Pick a date') : saving ? 'Saving' : 'Add to the plan'}</button>
+        <button type="button" className="c-btn c-btn-main c-btn-full" disabled={!date || !time || saving || (step === 1 && !help.length)} onClick={() => (step === 0 ? setStep(1) : void save())}>{step === 0 ? (date ? 'Continue' : 'Pick a date') : saving ? 'Saving' : edit ? 'Save changes' : 'Add to the plan'}</button>
       </div>
     </div>
   );

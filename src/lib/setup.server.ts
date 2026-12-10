@@ -7,7 +7,7 @@ import { fits } from './weekPlan';
 import type { CareTask, Caregiver, Category, Help, Slot } from './assignmentEngine';
 import { needKinds, type NeedKind } from './setup';
 import { datesOf, type Visit } from './visits';
-import { fillWeek, visitOfJob, visitsOf, visitTitle } from './visits.server';
+import { fillWeek, jobMoved, visitOfJob, visitsOf, visitTitle } from './visits.server';
 import { todayInWeek } from './reminders.server';
 import { thisMonday } from './dates';
 
@@ -104,7 +104,7 @@ export async function circleView(circle: string) {
     lead: { name: lead?.name ?? 'You', connected: !!lead?.phone, textDans: lead ? connectLink(lead.id, lead.name) : null },
     helpers: r.people.filter(p => p.id !== r.circle.leadId).map(p => ({ id: p.id as string, name: p.name as string, joined: p.availability.length > 0, connected: !!p.phone })),
     people: r.people.map(p => ({ id: p.id as string, name: p.name as string, free: free.get(p.id) ?? [] })),
-    needs: r.tasks.sort(byWhen).map(t => ({ category: t.category as string, visit: visitOfJob(t.id, visits), options: t.owner ? [] : fits(jobs.find(j => j.id === t.id)!, jobs, able, r.circle.leadId).map(p => p.id), id: t.id as string, title: t.title as string, day: t.day as number, slot: t.slot as Slot, time: t.time as string, who: name(t.owner), owner: (t.owner ?? null) as string | null, status: t.status as string })),
+    needs: r.tasks.sort(byWhen).map(t => ({ category: t.category as string, visit: visitOfJob(t.id, visits)?.what ?? null, visitId: visitOfJob(t.id, visits)?.id ?? null, options: t.owner ? [] : fits(jobs.find(j => j.id === t.id)!, jobs, able, r.circle.leadId).map(p => p.id), id: t.id as string, title: t.title as string, day: t.day as number, slot: t.slot as Slot, time: t.time as string, who: name(t.owner), owner: (t.owner ?? null) as string | null, status: t.status as string })),
   };
 }
 
@@ -192,11 +192,25 @@ const maxVisits = 12;
 /** Adds a visit to the plan. If it falls this week, the jobs around it are made and asked about now. */
 export async function addVisit(circle: string, visit: Visit) {
   const r = await rowsFor(circle);
-  if (!r || (await visitsOf(r.db as never, circle)).length >= maxVisits) return { ok: false as const };
+  if (!r) return { ok: false as const };
+  const before = new Set((await visitsOf(r.db as never, circle)).map(v => v.id));
+  if (before.size >= maxVisits) return { ok: false as const };
   const { error } = await r.db.from('care_activity').insert({ title: visitTitle, detail: JSON.stringify(visit), circle });
   if (error) return { ok: false as const };
+  const id = (await visitsOf(r.db as never, circle)).find(v => !before.has(v.id))?.id ?? '';
   const made = await fillWeek(r.db as never, circle);
-  return { ok: true as const, jobs: made.length, ...(await askOpen(circle)) };
+  return { ok: true as const, id, jobs: made.length, ...(await askOpen(circle)) };
+}
+
+/** Changes a visit. A job keeps its person unless its time changed, and then it is asked about again. */
+export async function editVisit(circle: string, id: string, visit: Visit) {
+  const r = await rowsFor(circle);
+  if (!r || !(await visitsOf(r.db as never, circle)).some(v => v.id === id)) return { ok: false as const };
+  const { error } = await r.db.from('care_activity').update({ detail: JSON.stringify(visit) }).eq('id', id).eq('circle', circle);
+  if (error) return { ok: false as const };
+  for (const task of r.tasks) if (jobMoved(task, id, visit, patientName(r.circle))) await r.db.from('care_tasks').delete().eq('id', task.id).eq('circle', circle);
+  const made = await fillWeek(r.db as never, circle);
+  return { ok: true as const, id, jobs: made.length, ...(await askOpen(circle)) };
 }
 
 /** Takes a visit off the plan, along with this week's jobs for it. */

@@ -81,6 +81,13 @@ export const addCircleVisit = createServerFn({ method: 'POST' })
     return s.allowed('lead', data.circle, data.key) ? s.addVisit(data.circle, data.visit) : { ok: false as const };
   });
 
+export const editCircleVisit = createServerFn({ method: 'POST' })
+  .inputValidator((d: unknown) => z.object({ circle, key, id: z.string().min(1).max(64), visit }).parse(d))
+  .handler(async ({ data }) => {
+    const s = await import('./setup.server');
+    return s.allowed('lead', data.circle, data.key) ? s.editVisit(data.circle, data.id, data.visit) : { ok: false as const };
+  });
+
 export const removeCircleVisit = createServerFn({ method: 'POST' })
   .inputValidator((d: unknown) => z.object({ circle, key, id: z.string().min(1).max(64) }).parse(d))
   .handler(async ({ data }) => {

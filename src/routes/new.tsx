@@ -4,17 +4,17 @@ import type { TeamTab } from '@/components/calm/team';
 
 // /new starts a circle. /new?c=…&k=… is that circle's page. /new?c=…&yes=… is what the patient opens.
 function Page() {
-  const { c, k, yes, tab } = Route.useSearch();
-  return c && yes ? <ShareAsk circle={c} keyed={yes} /> : <NewCircle circle={c} keyed={k} tab={tab} />;
+  const { c, k, yes, tab, v } = Route.useSearch();
+  return c && yes ? <ShareAsk circle={c} keyed={yes} /> : <NewCircle circle={c} keyed={k} tab={tab} visit={v} />;
 }
 
 const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
 
 export const Route = createFileRoute('/new')({
-  validateSearch: (s: Record<string, unknown>): { c?: string; k?: string; yes?: string; tab?: TeamTab } => {
+  validateSearch: (s: Record<string, unknown>): { c?: string; k?: string; yes?: string; tab?: TeamTab; v?: string } => {
     const tab = (['home', 'summary', 'visits', 'team'] as const).find(t => t === s['tab']);
-    const c = text(s['c']), k = text(s['k']), yes = text(s['yes']);
-    return { ...(c ? { c } : {}), ...(k ? { k } : {}), ...(yes ? { yes } : {}), ...(tab ? { tab } : {}) };
+    const c = text(s['c']), k = text(s['k']), yes = text(s['yes']), v = text(s['v']);
+    return { ...(c ? { c } : {}), ...(k ? { k } : {}), ...(yes ? { yes } : {}), ...(tab ? { tab } : {}), ...(v ? { v } : {}) };
   },
   head: () => ({ meta: [
     { title: 'Build your care team | Dans' },

@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router';
 import type { CareTask, Category, Slot } from '@/lib/assignmentEngine';
 import { doesWhat, numberWord } from '@/lib/week';
 import { weekRange } from '@/lib/checkin';
-import { clock, dateLabel, repeats, type SavedVisit } from '@/lib/visits';
+import { clock, dateLabel, jobsFor, repeats, type SavedVisit } from '@/lib/visits';
 import { LineRow, NavIcon } from './parts';
 import { WhoList } from './who';
 
@@ -11,7 +11,7 @@ import { WhoList } from './who';
 
 export type TeamTab = 'home' | 'summary' | 'visits' | 'team';
 
-export interface TeamNeed { id: string; title: string; category: string; day: number; slot: Slot; time: string; owner: string | null; status: string; visit: string | null; options: string[] }
+export interface TeamNeed { id: string; title: string; category: string; day: number; slot: Slot; time: string; owner: string | null; status: string; visit: string | null; visitId: string | null; options: string[] }
 export interface TeamView {
   patient: string; week: string; leadId: string;
   needs: TeamNeed[];
@@ -199,26 +199,77 @@ export function TeamSummary({ circle, keyed, view }: { circle: string; keyed: st
   );
 }
 
-export function TeamVisits({ view, onAddVisit, onRemove, said }: { view: TeamView; onAddVisit: () => void; onRemove: (id: string) => void; said: string }) {
-  const [dropping, setDropping] = useState<string>();
+const when = (v: TeamView['visits'][number]) => (v.next ? `${dateLabel(v.next)} at ${clock(v.time)}` : 'Finished');
+
+export function TeamVisits({ circle, keyed, view, onAddVisit, said }: { circle: string; keyed: string; view: TeamView; onAddVisit: () => void; said: string }) {
   return (
     <>
       <header className="c-head c-head-tight">
         <p className="c-eyebrow">Treatment plan</p>
         <h1 className="c-title text-balance">{view.visits.length ? `${view.patient}'s visits` : 'No visits yet.'}</h1>
       </header>
+      {said && <p className="c-muted text-pretty" role="status">{said}</p>}
       {view.visits.length > 0 && (
         <ul className="c-people">
           {view.visits.map(v => (
-            <li key={v.id} className="c-person">
-              <span className="c-stack c-grow"><strong>{v.what}</strong><small className="text-pretty">{v.next ? `${dateLabel(v.next)} at ${clock(v.time)}` : 'Finished'}{v.every ? `. ${repeats[v.every]!.label}` : ''}</small></span>
-              <button type="button" className="c-link" onClick={() => { if (dropping !== v.id) { setDropping(v.id); return; } setDropping(undefined); onRemove(v.id); }}>{dropping === v.id ? 'Tap to remove' : 'Remove'}</button>
+            <li key={v.id}>
+              <Link to="/new" search={{ c: circle, k: keyed, tab: 'visits', v: v.id }} className="c-tap c-person">
+                <span className="c-stack c-grow"><strong>{v.what}</strong><small className="text-pretty">{when(v)}{v.every ? `. ${repeats[v.every]!.label}` : ''}</small></span>
+                <span className="c-link">Open</span>
+              </Link>
             </li>
           ))}
         </ul>
       )}
-      {said && <p className="c-muted text-pretty" role="status">{said}</p>}
       <button type="button" className="c-btn c-btn-main c-btn-full" onClick={onAddVisit}>Add a visit</button>
+    </>
+  );
+}
+
+/** One visit and the help around it (Paper, B2). */
+export function TeamVisit({ circle, keyed, view, id, onPick, onEdit, onRemove, said }: { circle: string; keyed: string; view: TeamView; id: string; onPick: (task: string, person: string) => void; onEdit: () => void; onRemove: () => void; said: string }) {
+  const [changing, setChanging] = useState<string>();
+  const [sure, setSure] = useState(false);
+  const { needs, people, name } = week(view);
+  const visit = view.visits.find(v => v.id === id);
+  const back = <div className="c-bar"><Link to="/new" search={{ c: circle, k: keyed, tab: 'visits' }} className="c-link">Visits</Link></div>;
+  if (!visit) return <>{back}<p className="c-body">That visit is no longer on the plan.</p></>;
+  const mine = needs.filter(n => n.visitId === id);
+  const covered = mine.filter(n => n.owner).length;
+  return (
+    <>
+      {back}
+      <header className="c-head c-head-tight">
+        <h1 className="c-title text-balance">{visit.what}</h1>
+        <p className="c-body">{when(visit)}</p>
+        {visit.every > 0 && <p className="c-muted">{repeats[visit.every]!.label}, {visit.times} visits</p>}
+      </header>
+      <button type="button" className="c-btn c-btn-line c-btn-full" onClick={onEdit}>Edit this visit</button>
+      {said && <p className="c-muted text-pretty" role="status">{said}</p>}
+      <section className="c-lines">
+        <div className="c-day-head"><span>Checklist</span><small>{mine.length ? `${covered} of ${mine.length} covered` : 'Not asked yet'}</small></div>
+        {mine.length ? mine.map(n => (
+          <div key={n.id}>
+            <button type="button" className="c-tap" aria-expanded={changing === n.id} disabled={n.status === 'done'} onClick={() => setChanging(changing === n.id ? undefined : n.id)}>
+              <LineRow task={asTask(n)} people={people} me={view.leadId} sub={`${dateOf(view.week, n.day)} · ${n.time}`} />
+            </button>
+            {changing === n.id && (
+              <WhoList
+                job={n.title}
+                choices={view.people.map(p => ({ id: p.id, name: name(p.id), free: p.free.includes(`${n.day}-${n.slot}`), current: n.owner === p.id }))}
+                onPick={person => { setChanging(undefined); onPick(n.id, person); }}
+                note="Dans texts them to ask."
+              />
+            )}
+          </div>
+        )) : (
+          <>
+            {jobsFor(visit, view.patient).map(j => <div key={j.kind} className="c-line"><span>{j.title}</span><small className="c-line-sub">{j.time}</small></div>)}
+            {visit.next && <p className="c-muted text-pretty">Dans asks the team on the Monday of that week.</p>}
+          </>
+        )}
+      </section>
+      <button type="button" className="c-link" onClick={() => (sure ? onRemove() : setSure(true))}>{sure ? 'Tap again to remove it' : 'Remove this visit'}</button>
     </>
   );
 }
