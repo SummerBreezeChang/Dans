@@ -45,7 +45,7 @@ export function MayaWeekChange() {
             const skipped = off.includes(i.id);
             return (
               <li key={i.id}>
-                <button type="button" className="c-person c-tap" aria-pressed={!skipped} onClick={() => setOff(o => skipped ? o.filter(x => x !== i.id) : [...o, i.id])}>
+                <button type="button" className="c-person c-tap !flex-col !items-start !gap-1 text-left" aria-pressed={!skipped} onClick={() => setOff(o => skipped ? o.filter(x => x !== i.id) : [...o, i.id])}>
                   <strong className={skipped ? 'line-through opacity-60' : ''}>{i.what}</strong>
                   <span className="c-muted">{skipped ? 'Skipped' : i.when}</span>
                 </button>

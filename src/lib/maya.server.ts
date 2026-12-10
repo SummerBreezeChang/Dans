@@ -9,6 +9,7 @@ import { todayInWeek } from './reminders.server';
 import { byWhen } from './circles';
 import { forMaya } from './week';
 
+const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday', 'Next Monday'];
 type Db = { from: (t: string) => any };
 export const mayaTitle = 'Maya week answer';
 export const mayaSentTitle = 'Maya check-in sent';
@@ -47,7 +48,7 @@ export async function mayaWeek(db: Db, now = new Date()) {
   return {
     week: weekRange(thisWeek(now)),
     answered: (await answers(db)).find((a: any) => a.week === thisWeek(now))?.answer ?? null,
-    items: jobs.map(t => ({ id: t.id as string, what: forMaya(t.title), when: whenText({ day: t.day, time: t.time }), on: !skipped.includes(t.id) })),
+    items: jobs.map(t => ({ id: t.id as string, what: forMaya(t.title) === 'Check in with Maya' ? 'Someone checking in' : forMaya(t.title), when: `${weekdays[t.day] ?? ''} at ${t.time}`, on: !skipped.includes(t.id) })),
   };
 }
 
