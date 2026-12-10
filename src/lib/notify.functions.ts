@@ -1,9 +1,10 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
+import { homeCircle } from './circles';
 import { defaultPrefs, parsePrefs, prefsTitle, type Prefs } from './notify';
 
-export async function loadPrefs(db: { from: (t: string) => any }): Promise<Prefs> {
-  const { data } = await db.from('care_activity').select('detail').eq('title', prefsTitle).order('created_at', { ascending: false }).limit(1);
+export async function loadPrefs(db: { from: (t: string) => any }, circle = homeCircle): Promise<Prefs> {
+  const { data } = await db.from('care_activity').select('detail').eq('title', prefsTitle).eq('circle', circle).order('created_at', { ascending: false }).limit(1);
   return data?.[0] ? parsePrefs(data[0].detail) : defaultPrefs;
 }
 

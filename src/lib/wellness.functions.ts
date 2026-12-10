@@ -28,7 +28,7 @@ export const escalateWellness = createServerFn({ method: 'POST' })
     if (!settings?.live_sms) return { saved: true, sent: 0, failed: 0, mode: 'demo' as const };
     const serviceSecret = process.env['SEND_CARE_SMS_SECRET'];
     if (!serviceSecret) return { saved: true, sent: 0, failed: 0, mode: 'unconfigured' as const };
-    const { data: people, error: peopleError } = await db.from('care_caregivers').select('id,phone');
+    const { data: people, error: peopleError } = await db.from('care_caregivers').select('id,phone').eq('circle', 'a');
     if (peopleError) throw new Error('Could not load alert recipients');
     let sent = 0; let failed = 0;
     for (const person of people ?? []) {

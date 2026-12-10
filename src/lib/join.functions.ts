@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
-import { leadId } from './careSync.functions';
+import { loadCircles } from './circles';
 
 // A helper joining from an invite. The invite names one person already in the circle;
 // joining fills in what they can do, when they are free and how many tasks a week.
@@ -12,11 +12,11 @@ export const getInvite = createServerFn({ method: 'GET' })
   .inputValidator((d: unknown) => z.object({ who }).parse(d))
   .handler(async ({ data }) => {
     const { supabaseAdmin: db } = await import('@/integrations/supabase/client.server');
-    const [{ data: person }, { data: lead }] = await Promise.all([
-      db.from('care_caregivers').select('id,name').eq('id', data.who).maybeSingle(),
-      db.from('care_caregivers').select('name').eq('id', leadId).maybeSingle(),
-    ]);
-    if (!person || person.id === leadId) return null;
+    const { data: person } = await db.from('care_caregivers').select('id,name,circle').eq('id', data.who).maybeSingle();
+    if (!person) return null;
+    const { leadId } = (await loadCircles(db)).of(person as any);
+    if (person.id === leadId) return null;
+    const { data: lead } = await db.from('care_caregivers').select('name').eq('id', leadId).maybeSingle();
     return { name: person.name.split(' ')[0] ?? person.name, lead: lead?.name.split(' ')[0] ?? 'Your family' };
   });
 
@@ -30,11 +30,12 @@ const answers = z.object({
 export const saveHelper = createServerFn({ method: 'POST' })
   .inputValidator((d: unknown) => answers.parse(d))
   .handler(async ({ data }) => {
-    if (data.who === leadId) return { ok: false };
     const { supabaseAdmin: db } = await import('@/integrations/supabase/client.server');
-    const { data: person } = await db.from('care_caregivers').select('id,name').eq('id', data.who).maybeSingle();
+    const { data: person } = await db.from('care_caregivers').select('id,name,circle').eq('id', data.who).maybeSingle();
     if (!person) return { ok: false };
+    const circle = (await loadCircles(db)).of(person as any);
+    if (data.who === circle.leadId) return { ok: false };
     const { error } = await db.from('care_caregivers').update({ helps: [...new Set(data.helps)], availability: [...new Set(data.availability)], cap: data.cap }).eq('id', data.who);
-    if (!error) await db.from('care_activity').insert({ title: `${person.name.split(' ')[0]} joined`, detail: `${person.name} can help with ${data.helps.join(', ').toLowerCase()}, up to ${data.cap} a week.` });
+    if (!error) await db.from('care_activity').insert({ title: `${person.name.split(' ')[0]} joined`, detail: `${person.name} can help with ${data.helps.join(', ').toLowerCase()}, up to ${data.cap} a week.`, circle: circle.id });
     return { ok: !error };
   });

@@ -19,10 +19,10 @@ export const getCheckin = createServerFn({ method: 'GET' })
     const { peopleFromRows, presetsOf, weekAnswers } = await import('./checkin.server');
     const { weekStart } = await import('./checkin');
     const { todayInWeek } = await import('./reminders.server');
-    const { leadId } = await import('./careSync.functions');
+    const { loadCircles } = await import('./circles');
     const { data: cg } = await db.from('care_caregivers').select('*').eq('id', data.who).limit(1);
     const person = peopleFromRows(cg)[0];
-    if (!person || person.id === leadId) return null;
+    if (!person || person.id === (await loadCircles(db)).of(cg?.[0] as any).leadId) return null;
     const answered = (await weekAnswers(db, weekStart(todayInWeek().date))).get(person.id)?.answer ?? null;
     return { name: person.name.split(' ')[0] ?? person.name, presets: presetsOf(person), answered };
   });
@@ -35,11 +35,12 @@ export const saveCheckin = createServerFn({ method: 'POST' })
     const { saveWeekAnswer } = await import('./checkin.server');
     const { weekStart } = await import('./checkin');
     const { todayInWeek } = await import('./reminders.server');
-    const { leadId } = await import('./careSync.functions');
-    if (data.who === leadId) return { ok: false };
-    const { data: person } = await db.from('care_caregivers').select('id').eq('id', data.who).maybeSingle();
+    const { loadCircles } = await import('./circles');
+    const { data: person } = await db.from('care_caregivers').select('id,circle').eq('id', data.who).maybeSingle();
     if (!person) return { ok: false };
-    const ok = await saveWeekAnswer(db, { person: data.who, week: weekStart(todayInWeek().date), answer: data.answer, ...(data.answer === 'changed' && data.presets ? { presets: data.presets } : {}) });
+    const circle = (await loadCircles(db)).of(person as any);
+    if (data.who === circle.leadId) return { ok: false };
+    const ok = await saveWeekAnswer(db, { person: data.who, week: weekStart(todayInWeek().date), answer: data.answer, ...(data.answer === 'changed' && data.presets ? { presets: data.presets } : {}) }, circle.id);
     return { ok };
   });
 
@@ -56,5 +57,6 @@ export const matchWeekNow = createServerFn({ method: 'POST' }).handler(async () 
     const { guard } = await import('./auth.server');
     await guard('owner');
   const { matchThisWeek } = await import('./checkin.server');
-  return matchThisWeek();
+  const { homeCircle } = await import('./circles');
+  return matchThisWeek(new Date(), homeCircle);
 });

@@ -1,6 +1,7 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { leadId } from './careSync.functions';
+import { homeCircle } from './circles';
 import { forMaya, minutes, whenLabel } from './week';
 import { addedTitle, declinedTitle, deriveRequests, noteTitle, resolutionDetail, statusLine, type ActivityRow } from './requests';
 
@@ -16,9 +17,9 @@ export const getStart = createServerFn({ method: 'GET' }).handler(async () => {
     await guard('owner');
   const { supabaseAdmin: db } = await import('@/integrations/supabase/client.server');
   const [{ data: people }, { data: log }, { data: consent }] = await Promise.all([
-    db.from('care_caregivers').select('id,name'),
-    db.from('care_activity').select('title,detail,created_at').like('title', '% joined').order('created_at', { ascending: false }).limit(100),
-    db.from('care_activity').select('title,detail,created_at').eq('title', consentTitle).order('created_at', { ascending: false }).limit(1),
+    db.from('care_caregivers').select('id,name').eq('circle', homeCircle),
+    db.from('care_activity').select('title,detail,created_at').eq('circle', homeCircle).like('title', '% joined').order('created_at', { ascending: false }).limit(100),
+    db.from('care_activity').select('title,detail,created_at').eq('circle', homeCircle).eq('title', consentTitle).order('created_at', { ascending: false }).limit(1),
   ]);
   const consentRow = consent?.[0];
   const scope = consentRow?.detail?.replace('scope:', '');
@@ -54,10 +55,10 @@ export const saveConsent = createServerFn({ method: 'POST' })
 export const getMayaWeek = createServerFn({ method: 'GET' }).handler(async () => {
   const { supabaseAdmin: db } = await import('@/integrations/supabase/client.server');
   const [{ data: tasks }, { data: people }, { data: consent }, { data: log }] = await Promise.all([
-    db.from('care_tasks').select('id,title,day,time,owner,status,published'),
-    db.from('care_caregivers').select('id,name'),
-    db.from('care_activity').select('id').eq('title', consentTitle).limit(1),
-    db.from('care_activity').select('id,title,detail,created_at').in('title', [noteTitle, addedTitle, declinedTitle]).order('created_at', { ascending: false }).limit(100),
+    db.from('care_tasks').select('id,title,day,time,owner,status,published').eq('circle', homeCircle),
+    db.from('care_caregivers').select('id,name').eq('circle', homeCircle),
+    db.from('care_activity').select('id').eq('circle', homeCircle).eq('title', consentTitle).limit(1),
+    db.from('care_activity').select('id,title,detail,created_at').eq('circle', homeCircle).in('title', [noteTitle, addedTitle, declinedTitle]).order('created_at', { ascending: false }).limit(100),
   ]);
   const rows = (tasks ?? [])
     .filter(t => t.published && t.owner && t.owner !== undefined && (t.status === 'assigned' || t.status === 'accepted'))
@@ -94,7 +95,7 @@ export const getRequests = createServerFn({ method: 'GET' }).handler(async () =>
     const { guard } = await import('./auth.server');
     await guard('owner');
   const { supabaseAdmin: db } = await import('@/integrations/supabase/client.server');
-  const { data } = await db.from('care_activity').select('id,title,detail,created_at').in('title', [noteTitle, addedTitle, declinedTitle]).order('created_at', { ascending: false }).limit(100);
+  const { data } = await db.from('care_activity').select('id,title,detail,created_at').eq('circle', homeCircle).in('title', [noteTitle, addedTitle, declinedTitle]).order('created_at', { ascending: false }).limit(100);
   return deriveRequests((data ?? []) as ActivityRow[]);
 });
 
@@ -119,7 +120,7 @@ export const getHandover = createServerFn({ method: 'GET' }).handler(async () =>
     const { guard } = await import('./auth.server');
     await guard('owner');
   const { supabaseAdmin: db } = await import('@/integrations/supabase/client.server');
-  const { data } = await db.from('care_activity').select('title,created_at').in('title', [askedTitle, tookTitle]).order('created_at', { ascending: false }).limit(5);
+  const { data } = await db.from('care_activity').select('title,created_at').eq('circle', homeCircle).in('title', [askedTitle, tookTitle]).order('created_at', { ascending: false }).limit(5);
   const latest = data?.[0]?.title;
   return { state: latest === tookTitle ? 'took' as const : latest === askedTitle ? 'asked' as const : 'none' as const };
 });

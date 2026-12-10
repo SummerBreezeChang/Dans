@@ -15,11 +15,11 @@ export function toE164(raw: string | undefined | null): string | null {
  * Everyone else goes to the one SMS_SANDBOX_TO phone, tagged with who it was meant for,
  * so a whole circle can be tested from a single number. With neither, nobody is texted.
  */
-export function routeText(phone: string | null | undefined, name: string, sandbox: string | undefined = process.env['SMS_SANDBOX_TO']) {
+export function routeText(phone: string | null | undefined, name: string, sandbox: string | undefined = process.env['SMS_SANDBOX_TO'], circle?: string) {
   const own = toE164(phone);
   if (own) return { to: own, prefix: '' };
   const test = toE164(sandbox);
-  return test ? { to: test, prefix: `[To ${name.split(' ')[0]}] ` } : null;
+  return test ? { to: test, prefix: circle ? `[${circle} \u00b7 ${name.split(' ')[0]}] ` : `[To ${name.split(' ')[0]}] ` } : null;
 }
 
 /** Deterministic UUID so retries of the same logical message never double-send. */
