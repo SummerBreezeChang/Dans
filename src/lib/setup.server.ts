@@ -1,7 +1,7 @@
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { helpKinds } from './join.functions';
 import { answerLine, careQuestion } from './careSync.functions';
-import { homeCircle, inCircle, loadCircles, patientName } from './circles';
+import { byWhen, homeCircle, inCircle, loadCircles, patientName } from './circles';
 import { routeText, sendAsk, sendOnce, toE164 } from './linq.server';
 import { fits } from './weekPlan';
 import type { CareTask, Caregiver, Category, Help, Slot } from './assignmentEngine';
@@ -90,7 +90,8 @@ export async function circleView(circle: string) {
     yesKey: sign(`yes:${circle}`),
     lead: { name: lead?.name ?? 'You', connected: !!lead?.phone, textDans: lead ? connectLink(lead.id, lead.name) : null },
     helpers: r.people.filter(p => p.id !== r.circle.leadId).map(p => ({ id: p.id as string, name: p.name as string, joined: p.availability.length > 0, connected: !!p.phone })),
-    needs: r.tasks.sort((a, b) => a.day - b.day).map(t => ({ id: t.id as string, title: t.title as string, day: t.day as number, time: t.time as string, who: name(t.owner), owner: (t.owner ?? null) as string | null, status: t.status as string })),
+    people: r.people.map(p => ({ id: p.id as string, name: p.name as string, free: p.availability as string[] })),
+    needs: r.tasks.sort(byWhen).map(t => ({ id: t.id as string, title: t.title as string, day: t.day as number, slot: t.slot as Slot, time: t.time as string, who: name(t.owner), owner: (t.owner ?? null) as string | null, status: t.status as string })),
   };
 }
 
@@ -146,8 +147,28 @@ export async function addNeed(circle: string, kind: NeedKind, day: number, slot:
   const { error } = await r.db.from('care_tasks').insert({ id: task.id, title: task.title, category: task.category, day, slot, time: task.time, owner: who?.id ?? null, status: who ? 'assigned' : 'unclaimed', declined_by: [], published: true, circle });
   if (error) return { ok: false as const };
   if (!who) return { ok: true as const, asked: null, sent: false };
+  return { ok: true as const, asked: who.name, sent: await ask(r, task, who, `need:${task.id}:${who.id}`) };
+}
+
+/** Texts one person the question about one job, if texting is on. */
+async function ask(r: NonNullable<Awaited<ReturnType<typeof rowsFor>>>, task: { id: string; title: string; day: number; time: string }, who: { id: string; name: string; contact?: string | null }, key: string) {
   const { data: settings } = await r.db.from('care_settings').select('live_sms').eq('id', 1).maybeSingle();
   const route = settings?.live_sms ? routeText(who.contact, who.name, undefined, r.circles.label(r.circle)) : null;
-  const text = route ? await sendAsk(`need:${task.id}:${who.id}`, route.to, route.prefix + careQuestion('assigned', who.name, task.title, { day, time: task.time }, patientName(r.circle)), answerLine, task.id, who.id) : null;
-  return { ok: true as const, asked: who.name, sent: !!text?.ok };
+  if (!route) return false;
+  const sent = await sendAsk(key, route.to, route.prefix + careQuestion('assigned', who.name, task.title, { day: task.day, time: task.time }, patientName(r.circle)), answerLine, task.id, who.id);
+  return !!sent?.ok;
+}
+
+/** The lead chooses who does a job. Anyone else is texted and asked. The lead picking themself just takes it. */
+export async function assignNeed(circle: string, taskId: string, personId: string) {
+  const r = await rowsFor(circle);
+  const task = r?.tasks.find(t => t.id === taskId);
+  const who = r?.people.find(p => p.id === personId);
+  if (!r || !task || !who || task.status === 'done') return { ok: false as const };
+  if (task.owner === who.id) return { ok: true as const, asked: null, sent: false };
+  const self = who.id === r.circle.leadId;
+  const { error } = await r.db.from('care_tasks').update({ owner: who.id, status: self ? 'accepted' : 'assigned' }).eq('id', task.id).eq('circle', circle);
+  if (error) return { ok: false as const };
+  if (self) return { ok: true as const, asked: null, sent: false };
+  return { ok: true as const, asked: who.name as string, sent: await ask(r, task, { id: who.id, name: who.name, contact: who.phone }, `need:${task.id}:${who.id}:${Date.now()}`) };
 }

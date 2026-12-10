@@ -8,12 +8,14 @@ export const getCareSync = createServerFn({ method: 'GET' }).handler(async () =>
     const { guard } = await import('./auth.server');
     await guard('owner');
   const { supabaseAdmin: db } = await import('@/integrations/supabase/client.server');
-  const [t, a, s] = await Promise.all([
+  const [t, a, s, p] = await Promise.all([
     db.from('care_tasks').select('id,title,day,slot,time,published,owner,status,declined_by,updated_at').eq('circle', homeCircle),
     db.from('care_activity').select('id,title,detail,created_at').eq('circle', homeCircle).order('created_at', { ascending: false }).limit(20),
     db.from('care_settings').select('live_sms').eq('id', 1).maybeSingle(),
+    // Times change by text, so the screen reads them from here, not from this phone's copy.
+    db.from('care_caregivers').select('id,availability').eq('circle', homeCircle),
   ]);
-  return { tasks: t.data ?? [], activity: a.data ?? [], liveSms: s.data?.live_sms ?? true };
+  return { tasks: t.data ?? [], activity: a.data ?? [], liveSms: s.data?.live_sms ?? true, people: p.data ?? [] };
 });
 
 export const setLiveSms = createServerFn({ method: 'POST' })
@@ -119,7 +121,8 @@ export const syncAssignments = createServerFn({ method: 'POST' })
       await db.from('care_tasks').update({ owner: c.owner, status: c.status, ...(c.day !== undefined ? { day: c.day } : {}), ...(c.slot ? { slot: c.slot } : {}), ...(c.time ? { time: c.time } : {}), updated_at: new Date().toISOString() }).eq('id', c.id);
       const person = people?.find(p => p.id === c.owner);
       const route = person ? routeText(person.phone, person.name) : null;
-      if (!settings?.live_sms || !person || !route) continue;
+      // Someone who has already said yes is not asked again.
+      if (!settings?.live_sms || !person || !route || (c.status === 'accepted' && c.event !== 'moved')) continue;
       const r = await sendAsk(smsKey(c.id, person.id, c.event, when), route.to, route.prefix + careQuestion(c.event, person.name, task.title, when), answerLine, c.id, person.id);
       if (r.ok) sent++;
     }
