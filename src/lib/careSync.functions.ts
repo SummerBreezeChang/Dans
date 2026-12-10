@@ -69,7 +69,7 @@ export function careText(event: 'assigned' | 'reassigned' | 'moved', name: strin
 export const leadId = 'summer';
 
 /** A typed yes that could belong to more than one circle. Dans asks instead of guessing. */
-export const whichCircleText = 'I have questions from more than one circle. Thumbs up the one you mean, or reply to that message.';
+export const whichCircleText = 'I have questions from more than one care team. Thumbs up the one you mean, or reply to that message.';
 
 /** What the lead hears when a helper passes: who passed, and who Dans would ask next. */
 export function leadText(lead: string, passed: string, title: string, when: When, next: string | undefined, patient?: string) {

@@ -59,7 +59,7 @@ export function PracticeScreen() {
       <header className="mx-auto flex max-w-[1200px] flex-col gap-3">
         <span className="c-eyebrow">Practice · Nov 16 to 22</span>
         <h1 className="c-title c-title-big text-balance">Play every person</h1>
-        <p className="c-body text-pretty">A made-up circle. No texts are sent, and nothing here changes your real week.</p>
+        <p className="c-body text-pretty">A made-up care team. No texts are sent, and nothing here changes your real week.</p>
         <div className="flex flex-wrap gap-2">
           <button className="c-btn c-btn-main" disabled={busy} onClick={() => void run({ type: 'monday' })}>1. Send Monday texts</button>
           <button className="c-btn c-btn-main" disabled={busy} onClick={() => void run({ type: 'tuesday' })}>2. Match the week</button>

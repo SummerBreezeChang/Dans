@@ -108,8 +108,8 @@ export function CareProvider({children}:{children:ReactNode}) {
   const update=(fn:(s:CareState)=>CareState)=>setState(fn);
  const activity=(title:string,detail:string):Activity=>({id:crypto.randomUUID(),title,detail,time:'Just now'});
  const addActivity=(title:string,detail:string)=>update(s=>({...s,activities:[activity(title,detail),...s.activities]}));
- const autoAssign=()=>update(s=>({...s,tasks:assignTasks(s.tasks,s.people),activities:[activity('Tasks balanced across your circle','Available caregivers received unclaimed tasks.'),...s.activities]}));
- const decline=(id:string,reason:string)=>update(s=>{const task=s.tasks.find(t=>t.id===id); if(!task?.owner) return s; return {...s,tasks:declineTask(s.tasks,s.people,id,task.owner),refusals:[...s.refusals,{task:task.title,person:task.owner,reason}],activities:[activity('A task was reassigned','The care circle’s availability was checked.'),...s.activities]};});
+ const autoAssign=()=>update(s=>({...s,tasks:assignTasks(s.tasks,s.people),activities:[activity('Tasks balanced across your care team','Available caregivers received unclaimed tasks.'),...s.activities]}));
+ const decline=(id:string,reason:string)=>update(s=>{const task=s.tasks.find(t=>t.id===id); if(!task?.owner) return s; return {...s,tasks:declineTask(s.tasks,s.people,id,task.owner),refusals:[...s.refusals,{task:task.title,person:task.owner,reason}],activities:[activity('A task was reassigned','The care team’s availability was checked.'),...s.activities]};});
  const reschedule=()=>update(s=>({...s,rescheduled:true,tasks:rescheduleTasks(s.tasks,s.people),activities:[activity('Chemotherapy appointment rescheduled','Thursday 10:00 AM → Friday 2:00 PM. Dependent tasks updated and conflicts reassigned.'),...s.activities]}));
  const createWellnessTask=async(insight:Insight)=>{
    const now=new Date();const task=wellnessTask(insight,(now.getDay()+6)%7,now.getHours()<12?'Morning':now.getHours()<17?'Afternoon':'Evening');
@@ -125,4 +125,4 @@ export function CareProvider({children}:{children:ReactNode}) {
   },[state]);
   return createElement(CareContext.Provider, {value:{state:displayState,update,reset:()=>setState(freshState()),startShowcase,autoAssign,decline,reschedule,addActivity,liveSms,setLive,createWellnessTask,confirmWeek,askPerson,takeTask,releaseTask,addDemoTask,nameLead,setOwner,setPatient,unname}}, children);
 }
-export function notificationPreview(){return 'Your care circle has an update. Sign in securely to review: https://firstcare.example/sign-in';}
+export function notificationPreview(){return 'Your care team has an update. Sign in securely to review: https://firstcare.example/sign-in';}
