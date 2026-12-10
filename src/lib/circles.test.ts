@@ -200,6 +200,13 @@ describe('the story by text', () => {
     expect(texts).toHaveLength(3);
   });
 
+  it('can be tried from one phone before helpers connect', async () => {
+    tables['care_caregivers']!.find(p => p['id'] === 'bdev')!['phone'] = phone;
+    await handleLinqWebhook(incoming('w5', from('team hello')));
+    expect(texts).toContain("[Maya B · Ana] Dev to Maya B's circle: hello");
+    expect(texts).toContain('Sent to 2 people in the circle.');
+  });
+
   it('removing someone frees their jobs and leaves the lead', async () => {
     vi.stubEnv('SETUP_CODE', 'storycode');
     const { editHelper } = await import('./setup.server');

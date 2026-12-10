@@ -93,7 +93,8 @@ export async function circleText(from: string, text: string, eventId: string): P
     for (const p of inCircle(cg as any[], circle.id) as any[]) {
       if (p.id === me.id) continue;
       const route = routeText(p.phone, p.name, undefined, circles.label(circle));
-      if (!route || !toE164(p.phone)) continue;
+      // While testing from one phone, people not yet connected arrive there with their name on the front.
+      if (!route) continue;
       if ((await sendOnce(`wh:${eventId}:team:${p.id}`, route.to, `${route.prefix}${first(me.name)} to ${circle.patient}'s circle: ${command.words}`))?.ok) sent++;
     }
     await sendOnce(`wh:${eventId}:team`, from, sent ? `Sent to ${sent} ${sent === 1 ? 'person' : 'people'} in the circle.` : 'Nobody else in the circle is connected yet.');
