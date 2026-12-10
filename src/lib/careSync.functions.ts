@@ -1,6 +1,7 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { homeCircle } from './circles';
+import { isDated, thisMonday } from './dates';
 
 const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -33,7 +34,7 @@ export const setLiveSms = createServerFn({ method: 'POST' })
     return { liveSms: data.live };
   });
 
-type When = { day: number; time: string };
+type When = { day: number; time: string; id?: string };
 
 /** One text per person, task and event. A move is keyed by its new time, so each new time texts once. */
 export function smsKey(taskId: string, personId: string, event: 'assigned' | 'reassigned' | 'moved', when: When, today = new Date().toISOString().slice(0, 10)) {
@@ -41,8 +42,10 @@ export function smsKey(taskId: string, personId: string, event: 'assigned' | 're
 }
 
 const shortDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-/** "Thu, Nov 19 at 12:30 PM". The demo week starts Monday, Nov 16. */
-export const whenText = (when: When) => when.day === 7 ? `Mon, Nov 23 at ${when.time}` : `${shortDays[when.day] ?? ''}, Nov ${16 + when.day} at ${when.time}`;
+/** "Thu, Nov 19 at 12:30 PM". The sample week starts Monday, Nov 16. A circle of your own uses this week's dates. */
+export const whenText = (when: When) => isDated(when.id)
+  ? `${new Date(Date.parse(`${thisMonday()}T12:00:00Z`) + when.day * 86400000).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })} at ${when.time}`
+  : when.day === 7 ? `Mon, Nov 23 at ${when.time}` : `${shortDays[when.day] ?? ''}, Nov ${16 + when.day} at ${when.time}`;
 
 /** How to answer any ask: one tap, or one word. */
 export const answerLine = '\u{1F44D} reply YES / \u{1F44E} reply PASS';

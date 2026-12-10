@@ -1,8 +1,9 @@
 import { WhoList } from './who';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { addCircleHelper, addCircleNeed, assignCircleNeed, editCircleHelper, getCircle, getSetupOpen, getShareAsk, sayYes, startCircle } from '@/lib/setup.functions';
+import { addCircleHelper, addCircleNeed, addCircleVisit, askCircleOpen, removeCircleVisit, assignCircleNeed, editCircleHelper, getCircle, getSetupOpen, getShareAsk, sayYes, startCircle } from '@/lib/setup.functions';
 import { needKinds, type NeedKind } from '@/lib/setup';
+import { clock, dateLabel, helpAround, jobsFor, repeats, visitKinds, type HelpAround } from '@/lib/visits';
 
 // Starting a new circle on a phone. Drawn in Paper, "9 · Three circles, plan to share". One question per screen.
 
@@ -100,6 +101,8 @@ function CirclePage({ circle, keyed }: { circle: string; keyed: string }) {
   const [nameFailed, setNameFailed] = useState(false);
   const [editing, setEditing] = useState<{ id: string; name: string; sure: boolean } | null>(null);
   const [said, setSaid] = useState('');
+  const [planning, setPlanning] = useState(false);
+  const [dropping, setDropping] = useState<string | null>(null);
 
   const pull = useCallback(() => getCircle({ data: { circle, key: keyed } }).then(setView).catch(() => setView(v => v ?? null)), [circle, keyed]);
   useEffect(() => {
@@ -130,6 +133,7 @@ function CirclePage({ circle, keyed }: { circle: string; keyed: string }) {
     </div>
   );
 
+  if (planning) return <AddVisit circle={circle} keyed={keyed} patient={patient} onDone={line => { setSaid(line); setPlanning(false); void pull(); }} onBack={() => setPlanning(false)} />;
   if (adding) return <AddNeed circle={circle} keyed={keyed} onDone={line => { setSaid(line); setAdding(false); void pull(); }} onBack={() => setAdding(false)} />;
 
   const ready = view.helpers.some(h => h.joined);
@@ -171,6 +175,19 @@ function CirclePage({ circle, keyed }: { circle: string; keyed: string }) {
               {nameFailed && <p className="c-body text-pretty" role="alert">That didn't save. Use letters only, up to six helpers.</p>}
             </form>
           )}
+        {view.visits.length > 0 && (
+          <section className="c-day">
+            <span className="c-eyebrow">Treatment plan</span>
+            <ul className="c-people">
+              {view.visits.map(v => (
+                <li key={v.id} className="c-person">
+                  <span className="c-stack c-grow"><strong>{v.what}</strong><small className="text-pretty">{v.next ? `${dateLabel(v.next)} at ${clock(v.time)}` : 'Finished'}{v.every ? `. ${repeats[v.every]!.label}` : ''}</small></span>
+                  <button type="button" className="c-link" onClick={async () => { if (dropping !== v.id) { setDropping(v.id); return; } setDropping(null); try { const r = await removeCircleVisit({ data: { circle, key: keyed, id: v.id } }); if (!r.ok) setSaid("That didn't save. Please try again."); await pull(); } catch { setSaid("That didn't save. Please try again."); } }}>{dropping === v.id ? 'Tap to remove' : 'Remove'}</button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {view.needs.length > 0 && (
           <section className="c-day">
             <span className="c-eyebrow">Needed this week</span>
@@ -179,7 +196,7 @@ function CirclePage({ circle, keyed }: { circle: string; keyed: string }) {
                 <li key={n.id}>
                   <button type="button" className="c-tap c-person" aria-expanded={changing === n.id} onClick={() => setChanging(changing === n.id ? null : n.id)}>
                     <span className="c-person-when">{dayNames[n.day]}</span>
-                    <span className="c-stack c-grow"><strong>{n.title}</strong><small>{n.status === 'accepted' ? `${n.who} said yes` : n.who ? `Waiting for ${n.who}` : 'Nobody free yet'}</small></span>
+                    <span className="c-stack c-grow"><strong>{n.title}</strong><small>{n.time}. {n.status === 'accepted' ? `${n.who} said yes` : n.who ? `Waiting for ${n.who}` : 'Nobody free yet'}</small></span>
                     <span className="c-link">Change</span>
                   </button>
                   {changing === n.id && (
@@ -198,10 +215,83 @@ function CirclePage({ circle, keyed }: { circle: string; keyed: string }) {
             </ul>
           </section>
         )}
-        {said && <p className="c-muted" role="status">{said}</p>}
+        {ready && view.needs.some(n => !n.who) && <button type="button" className="c-link" onClick={async () => { setSaid(''); try { const r = await askCircleOpen({ data: { circle, key: keyed } }); setSaid(r?.asked.length ? `${r.sent ? 'Asked' : 'Set for'} ${r.asked.join(' and ')}.` : 'Nobody is free for the rest yet.'); await pull(); } catch { setSaid("That didn't save. Please try again."); } }}>Ask whoever is free</button>}
+        {said && <p className="c-muted text-pretty" role="status">{said}</p>}
       </div>
       <div className="c-join-end">
-        <button type="button" className="c-btn c-btn-main c-btn-full" disabled={!ready} onClick={() => { setSaid(''); setAdding(true); }}>{ready ? 'Ask for help' : 'Waiting for a helper to join'}</button>
+        <button type="button" className="c-btn c-btn-main c-btn-full" onClick={() => { setSaid(''); setPlanning(true); }}>Add a visit</button>
+        <button type="button" className="c-link c-center" disabled={!ready} onClick={() => { setSaid(''); setAdding(true); }}>{ready ? 'Ask for one thing' : 'Waiting for a helper to join'}</button>
+      </div>
+    </div>
+  );
+}
+
+function AddVisit({ circle, keyed, patient, onDone, onBack }: { circle: string; keyed: string; patient: string; onDone: (line: string) => void; onBack: () => void }) {
+  const [step, setStep] = useState(0);
+  const [what, setWhat] = useState<(typeof visitKinds)[number]>('Chemotherapy');
+  const [date, setDate] = useState('');
+  const [time, setTime] = useState('10:00');
+  const [every, setEvery] = useState(0);
+  const [times, setTimes] = useState(6);
+  const [help, setHelp] = useState<HelpAround[]>(['there', 'home', 'meal']);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  const visit = { what, date, time, every, times: every ? times : 1, help };
+  const save = async () => {
+    setSaving(true); setFailed(false);
+    try {
+      const r = await addCircleVisit({ data: { circle, key: keyed, visit } });
+      if (r.ok) {
+        onDone(!r.jobs ? 'Saved. Dans lists the help on the Monday of that week.' : r.asked.length ? `${r.sent ? 'Asked' : 'Set for'} ${r.asked.join(' and ')}.${r.open ? ` ${r.open} still need someone.` : ''}` : 'Saved. Nobody is free yet.');
+        return;
+      }
+      setFailed(true);
+    } catch { setFailed(true); }
+    setSaving(false);
+  };
+  const chip = (label: string, on: boolean, pick: () => void) => <button type="button" key={label} className={on ? 'c-chip is-on' : 'c-chip'} aria-pressed={on} onClick={pick}>{label}</button>;
+
+  return (
+    <div className="c-join">
+      <div className="c-join-top">
+        <div className="c-step"><button type="button" className="c-link" onClick={step ? () => setStep(0) : onBack}>Back</button><span className="c-eyebrow">{step + 1} of 2</span></div>
+        {step === 0 ? <>
+          <h1 className="c-title c-title-big text-balance">Add a visit</h1>
+          <div className="c-chips">{visitKinds.map(k => chip(k, what === k, () => setWhat(k)))}</div>
+          <label className="c-field">First date<input type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
+          <label className="c-field">Time<input type="time" value={time} onChange={e => setTime(e.target.value)} /></label>
+          <span className="c-eyebrow">Repeats</span>
+          <div className="c-chips">{repeats.map(r => chip(r.label, every === r.weeks, () => setEvery(r.weeks)))}</div>
+          {every > 0 && <>
+            <span className="c-eyebrow">How many visits</span>
+            <div className="c-stepper">
+              <button type="button" className="c-stepper-btn" aria-label="One fewer" disabled={times <= 2} onClick={() => setTimes(times - 1)}>−</button>
+              <span className="c-stepper-num" aria-live="polite">{times}</span>
+              <button type="button" className="c-stepper-btn" aria-label="One more" disabled={times >= 26} onClick={() => setTimes(times + 1)}>+</button>
+            </div>
+          </>}
+        </> : <>
+          <h1 className="c-title c-title-big text-balance">The help around it</h1>
+          <p className="c-body text-pretty">Keep what {patient} needs. Helpers see the job, never the reason.</p>
+          <ul className="c-people">
+            {(Object.keys(helpAround) as HelpAround[]).map(k => {
+              const on = help.includes(k);
+              const at = jobsFor({ ...visit, help: [k] }, patient)[0]!.time;
+              return (
+                <li key={k}>
+                  <button type="button" className={on ? 'c-tap c-person is-joined' : 'c-tap c-person'} aria-pressed={on} onClick={() => setHelp(on ? help.filter(x => x !== k) : [...help, k])}>
+                    <span className="c-stack c-grow"><strong>{helpAround[k]}</strong><small>{on ? at : 'Not needed'}</small></span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          {failed && <p className="c-body text-pretty" role="alert">That didn't save. Try again.</p>}
+        </>}
+      </div>
+      <div className="c-join-end">
+        <button type="button" className="c-btn c-btn-main c-btn-full" disabled={!date || !time || saving || (step === 1 && !help.length)} onClick={() => (step === 0 ? setStep(1) : void save())}>{step === 0 ? (date ? 'Continue' : 'Pick a date') : saving ? 'Saving' : 'Add to the plan'}</button>
       </div>
     </div>
   );

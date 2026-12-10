@@ -1,6 +1,7 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { needKinds, type NeedKind } from './setup';
+import { helpAround, visitKinds, type HelpAround } from './visits';
 
 // The setup page's doors. Each one checks the setup code or the circle's own key.
 
@@ -36,7 +37,7 @@ export const editCircleHelper = createServerFn({ method: 'POST' })
   });
 
 export const assignCircleNeed = createServerFn({ method: 'POST' })
-  .inputValidator((d: unknown) => z.object({ circle, key, task: z.string().regex(/^[a-z]{2,20}-task-\d{1,3}$/), person: z.string().regex(/^[a-z]{2,20}$/) }).parse(d))
+  .inputValidator((d: unknown) => z.object({ circle, key, task: z.string().regex(/^[a-z]{2,20}-task-\d{1,12}$/), person: z.string().regex(/^[a-z]{2,20}$/) }).parse(d))
   .handler(async ({ data }) => {
     const s = await import('./setup.server');
     return s.allowed('lead', data.circle, data.key) ? s.assignNeed(data.circle, data.task, data.person) : { ok: false as const };
@@ -62,4 +63,34 @@ export const addCircleNeed = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     const s = await import('./setup.server');
     return s.allowed('lead', data.circle, data.key) ? s.addNeed(data.circle, data.kind, data.day, data.slot) : { ok: false as const };
+  });
+
+const visit = z.object({
+  what: z.enum(visitKinds),
+  date: z.string().regex(/^20\d\d-\d\d-\d\d$/),
+  time: z.string().regex(/^\d\d:\d\d$/),
+  every: z.number().int().min(0).max(3),
+  times: z.number().int().min(1).max(26),
+  help: z.array(z.enum(Object.keys(helpAround) as [HelpAround, ...HelpAround[]])).min(1).max(5),
+});
+
+export const addCircleVisit = createServerFn({ method: 'POST' })
+  .inputValidator((d: unknown) => z.object({ circle, key, visit }).parse(d))
+  .handler(async ({ data }) => {
+    const s = await import('./setup.server');
+    return s.allowed('lead', data.circle, data.key) ? s.addVisit(data.circle, data.visit) : { ok: false as const };
+  });
+
+export const removeCircleVisit = createServerFn({ method: 'POST' })
+  .inputValidator((d: unknown) => z.object({ circle, key, id: z.string().min(1).max(64) }).parse(d))
+  .handler(async ({ data }) => {
+    const s = await import('./setup.server');
+    return s.allowed('lead', data.circle, data.key) ? s.removeVisit(data.circle, data.id) : { ok: false as const };
+  });
+
+export const askCircleOpen = createServerFn({ method: 'POST' })
+  .inputValidator((d: unknown) => z.object({ circle, key }).parse(d))
+  .handler(async ({ data }) => {
+    const s = await import('./setup.server');
+    return s.allowed('lead', data.circle, data.key) ? s.askOpen(data.circle) : null;
   });

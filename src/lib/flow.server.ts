@@ -29,7 +29,7 @@ async function load(db: Db, circle: Circle) {
 async function askPerson(circle: Circle, who: Caregiver, task: CareTask, key: string, live: boolean) {
   const route = live ? routeText(who.contact, who.name) : null;
   if (!route) return false;
-  const r = await sendAsk(key, route.to, route.prefix + careQuestion('assigned', who.name, task.title, { day: task.day, time: task.time }, patientName(circle)), answerLine, task.id, who.id);
+  const r = await sendAsk(key, route.to, route.prefix + careQuestion('assigned', who.name, task.title, { day: task.day, time: task.time, id: task.id }, patientName(circle)), answerLine, task.id, who.id);
   return !!r.ok;
 }
 
@@ -57,7 +57,7 @@ export async function releaseWeek(db: Db, circle: Circle, personId: string) {
     Object.assign(task, { owner: undefined, status: 'unclaimed', declinedBy: declined });
     const next = auto ? fits(task, tasks, others, circle.leadId)[0] : undefined;
     await db.from('care_tasks').update({ owner: next?.id ?? null, status: next ? 'assigned' : 'unclaimed', declined_by: declined, updated_at: new Date().toISOString() }).eq('id', task.id);
-    const when = whenText({ day: task.day, time: task.time });
+    const when = whenText({ day: task.day, time: task.time, id: task.id });
     if (next) {
       task.owner = next.id; task.status = 'assigned'; moved++;
       lines.push(`${task.title} (${when}): asked ${first(next.name)}`);
@@ -81,5 +81,5 @@ export async function addRequest(db: Db, circle: Circle, text: string) {
   const { error } = await db.from('care_tasks').insert({ id: task.id, title: task.title, category: task.category, day: task.day, slot, time: task.time, published: true, owner: who?.id ?? null, status: who ? 'assigned' : 'unclaimed', circle: circle.id });
   if (error) return null;
   const sent = who ? await askPerson(circle, who, task, `request:${task.id}:${who.id}`, live) : false;
-  return { taskId: task.id, title: task.title, when: whenText({ day: task.day, time: task.time }), who: who ? first(who.name) : null, sent };
+  return { taskId: task.id, title: task.title, when: whenText({ day: task.day, time: task.time, id: task.id }), who: who ? first(who.name) : null, sent };
 }

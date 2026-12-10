@@ -6,6 +6,10 @@ import { routeText, sendAsk, sendOnce, toE164 } from './linq.server';
 import { fits } from './weekPlan';
 import type { CareTask, Caregiver, Category, Help, Slot } from './assignmentEngine';
 import { needKinds, type NeedKind } from './setup';
+import { datesOf, type Visit } from './visits';
+import { fillWeek, visitsOf, visitTitle } from './visits.server';
+import { todayInWeek } from './reminders.server';
+import { thisMonday } from './dates';
 
 // Starting a new circle from the phone. No phone number is ever typed in: each person texts
 // Dans once, and that message is where their number comes from.
@@ -86,7 +90,11 @@ export async function circleView(circle: string) {
   const name = (id: string | null) => r.people.find(p => p.id === id)?.name ?? null;
   const { freeThisWeek } = await import('./checkin.server');
   const free = await freeThisWeek(r.db as never, r.people as never);
+  const today = todayInWeek().date;
+  const visits = (await visitsOf(r.db as never, circle)).map(v => ({ ...v, next: datesOf(v).find(d => d >= today) ?? null }));
   return {
+    visits,
+    week: thisMonday(),
     patient: r.circle.patient,
     shared: r.titles.has(sharedTitle(r.circle.patient)),
     yesKey: sign(`yes:${circle}`),
@@ -140,9 +148,10 @@ const times: Record<Slot, string> = { Morning: '10:00 AM', Afternoon: '2:00 PM',
 export async function addNeed(circle: string, kind: NeedKind, day: number, slot: Slot) {
   const r = await rowsFor(circle);
   if (!r) return { ok: false as const };
-  if (r.tasks.length >= maxNeeds) return { ok: false as const };
+  const typed = r.tasks.map(t => Number(/-task-(\d{1,3})$/.exec(t.id)?.[1] ?? 0));
+  if (typed.filter(Boolean).length >= maxNeeds) return { ok: false as const };
   const need = needKinds[kind];
-  const task: CareTask = { id: `${circle}-task-${r.tasks.length + 1}`, title: need.title, category: need.category as Category, day, slot, time: times[slot], duration: 0, status: 'unclaimed', approved: true, published: true, notes: '' };
+  const task: CareTask = { id: `${circle}-task-${Math.max(0, ...typed) + 1}`, title: need.title, category: need.category as Category, day, slot, time: times[slot], duration: 0, status: 'unclaimed', approved: true, published: true, notes: '' };
   const people: Caregiver[] = r.people.map(p => ({ id: p.id, name: p.name, initials: '', role: 'Secondary Caregiver', visibility: 'Task-only', cap: p.cap, availability: p.availability, ...(p.phone ? { contact: p.phone } : {}), ...(p.helps ? { helps: p.helps as Help[] } : {}) }));
   const current: CareTask[] = r.tasks.map(t => ({ ...task, id: t.id, day: t.day, slot: t.slot, owner: t.owner ?? undefined, status: t.status }));
   const who = fits(task, current, people, r.circle.leadId)[0];
@@ -157,7 +166,7 @@ async function ask(r: NonNullable<Awaited<ReturnType<typeof rowsFor>>>, task: { 
   const { data: settings } = await r.db.from('care_settings').select('live_sms').eq('id', 1).maybeSingle();
   const route = settings?.live_sms ? routeText(who.contact, who.name, undefined, r.circles.label(r.circle)) : null;
   if (!route) return false;
-  const sent = await sendAsk(key, route.to, route.prefix + careQuestion('assigned', who.name, task.title, { day: task.day, time: task.time }, patientName(r.circle)), answerLine, task.id, who.id);
+  const sent = await sendAsk(key, route.to, route.prefix + careQuestion('assigned', who.name, task.title, { day: task.day, time: task.time, id: task.id }, patientName(r.circle)), answerLine, task.id, who.id);
   return !!sent?.ok;
 }
 
@@ -173,4 +182,48 @@ export async function assignNeed(circle: string, taskId: string, personId: strin
   if (error) return { ok: false as const };
   if (self) return { ok: true as const, asked: null, sent: false };
   return { ok: true as const, asked: who.name as string, sent: await ask(r, task, { id: who.id, name: who.name, contact: who.phone }, `need:${task.id}:${who.id}:${Date.now()}`) };
+}
+
+const maxVisits = 12;
+
+/** Adds a visit to the plan. If it falls this week, the jobs around it are made and asked about now. */
+export async function addVisit(circle: string, visit: Visit) {
+  const r = await rowsFor(circle);
+  if (!r || (await visitsOf(r.db as never, circle)).length >= maxVisits) return { ok: false as const };
+  const { error } = await r.db.from('care_activity').insert({ title: visitTitle, detail: JSON.stringify(visit), circle });
+  if (error) return { ok: false as const };
+  const made = await fillWeek(r.db as never, circle);
+  return { ok: true as const, jobs: made.length, ...(await askOpen(circle)) };
+}
+
+/** Takes a visit off the plan, along with this week's jobs for it. */
+export async function removeVisit(circle: string, id: string) {
+  const r = await rowsFor(circle);
+  if (!r || !(await visitsOf(r.db as never, circle)).some(v => v.id === id)) return { ok: false as const };
+  const { error } = await r.db.from('care_activity').delete().eq('id', id).eq('circle', circle);
+  if (error) return { ok: false as const };
+  await fillWeek(r.db as never, circle);
+  return { ok: true as const };
+}
+
+/** Asks whoever is free about every job that has nobody. One text a person. */
+export async function askOpen(circle: string) {
+  const r = await rowsFor(circle);
+  if (!r) return { asked: [] as string[], open: 0, sent: false };
+  const { askable } = await import('./checkin.server');
+  const people = await askable(r.db as never, circle, r.people);
+  const tasks: CareTask[] = r.tasks.map(t => ({ id: t.id, title: t.title, category: t.category as Category, day: t.day, slot: t.slot as Slot, time: t.time, duration: 0, status: t.status, approved: true, published: t.published, notes: '', owner: t.owner ?? undefined, declinedBy: t.declined_by ?? [] }));
+  const asks = new Map<string, [Caregiver, CareTask]>();
+  let open = 0;
+  const today = Math.round((Date.parse(`${todayInWeek().date}T00:00:00Z`) - Date.parse(`${thisMonday()}T00:00:00Z`)) / 86400000);
+  for (const task of tasks.filter(t => t.published && !t.owner && t.status !== 'done' && t.day >= today).sort(byWhen)) {
+    const who = fits(task, tasks, people, r.circle.leadId)[0];
+    if (!who) { open++; continue; }
+    Object.assign(task, { owner: who.id, status: 'assigned' });
+    await r.db.from('care_tasks').update({ owner: who.id, status: 'assigned' }).eq('id', task.id);
+    if (!asks.has(who.id)) asks.set(who.id, [who, task]);
+  }
+  let sent = false;
+  for (const [who, task] of asks.values()) sent = (await ask(r, task, who, `plan:${task.id}:${who.id}`)) || sent;
+  return { asked: [...asks.values()].map(([who]) => who.name), open, sent };
 }
