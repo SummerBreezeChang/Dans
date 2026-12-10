@@ -21,8 +21,15 @@ const planned = /-task-9\d{9}$/;
 const mark = (id: string) => String([...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 10000, 7)).padStart(4, '0');
 const kinds = ['there', 'sit', 'home', 'pickup', 'meal'];
 
-/** What the visit behind a job is called, for the lead only. Helpers never see it. */
-export const visitOfJob = (id: string, visits: SavedVisit[]) => (planned.test(id) ? visits.find(v => mark(v.id) === id.slice(-5, -1))?.what ?? null : null);
+/** The visit a job was made for, for the lead only. Helpers never see it. */
+export const visitOfJob = (id: string, visits: SavedVisit[]) => (planned.test(id) ? visits.find(v => mark(v.id) === id.slice(-5, -1)) ?? null : null);
+
+/** True when a job belongs to this visit but the visit now puts it at another time. */
+export const jobMoved = (task: { id: string; time: string }, visitId: string, visit: Visit, patient: string) => {
+  if (!planned.test(task.id) || task.id.slice(-5, -1) !== mark(visitId)) return false;
+  const now = jobsFor(visit, patient).find(j => j.kind === kinds[Number(task.id.slice(-1))]);
+  return !!now && now.time !== task.time;
+};
 
 /**
  * Writes this week's jobs from the plan and clears the ones left from earlier weeks.
