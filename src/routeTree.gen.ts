@@ -10,23 +10,15 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as AuthRouteImport } from './routes/auth'
-import { Route as BoardRouteImport } from './routes/board'
-import { Route as ChecklistRouteImport } from './routes/checklist'
 import { Route as CircleRouteImport } from './routes/circle'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MayaRouteImport } from './routes/maya'
 import { Route as MoreRouteImport } from './routes/more'
 import { Route as NewRouteImport } from './routes/new'
 import { Route as NotificationsRouteImport } from './routes/notifications'
-import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as PeopleRouteImport } from './routes/people'
-import { Route as ScheduleRouteImport } from './routes/schedule'
-import { Route as SetupRouteImport } from './routes/setup'
-import { Route as SignupRouteImport } from './routes/signup'
 import { Route as StartRouteImport } from './routes/start'
 import { Route as SummaryRouteImport } from './routes/summary'
-import { Route as WearablesRouteImport } from './routes/wearables'
 import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as CheckinWhoRouteImport } from './routes/checkin.$who'
 import { Route as JoinWhoRouteImport } from './routes/join.$who'
@@ -40,21 +32,6 @@ import { Route as VisitsIdMoveRouteImport } from './routes/visits.$id.move'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AuthRoute = AuthRouteImport.update({
-  id: '/auth',
-  path: '/auth',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const BoardRoute = BoardRouteImport.update({
-  id: '/board',
-  path: '/board',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ChecklistRoute = ChecklistRouteImport.update({
-  id: '/checklist',
-  path: '/checklist',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CircleRoute = CircleRouteImport.update({
@@ -87,29 +64,9 @@ const NotificationsRoute = NotificationsRouteImport.update({
   path: '/notifications',
   getParentRoute: () => rootRouteImport,
 } as any)
-const OnboardingRoute = OnboardingRouteImport.update({
-  id: '/onboarding',
-  path: '/onboarding',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const PeopleRoute = PeopleRouteImport.update({
   id: '/people',
   path: '/people',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ScheduleRoute = ScheduleRouteImport.update({
-  id: '/schedule',
-  path: '/schedule',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SetupRoute = SetupRouteImport.update({
-  id: '/setup',
-  path: '/setup',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SignupRoute = SignupRouteImport.update({
-  id: '/signup',
-  path: '/signup',
   getParentRoute: () => rootRouteImport,
 } as any)
 const StartRoute = StartRouteImport.update({
@@ -120,11 +77,6 @@ const StartRoute = StartRouteImport.update({
 const SummaryRoute = SummaryRouteImport.update({
   id: '/summary',
   path: '/summary',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const WearablesRoute = WearablesRouteImport.update({
-  id: '/wearables',
-  path: '/wearables',
   getParentRoute: () => rootRouteImport,
 } as any)
 const WelcomeRoute = WelcomeRouteImport.update({
@@ -175,23 +127,15 @@ const VisitsIdMoveRoute = VisitsIdMoveRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/auth': typeof AuthRoute
-  '/board': typeof BoardRoute
-  '/checklist': typeof ChecklistRoute
   '/circle': typeof CircleRoute
   '/login': typeof LoginRoute
   '/maya': typeof MayaRoute
   '/more': typeof MoreRoute
   '/new': typeof NewRoute
   '/notifications': typeof NotificationsRoute
-  '/onboarding': typeof OnboardingRoute
   '/people': typeof PeopleRoute
-  '/schedule': typeof ScheduleRoute
-  '/setup': typeof SetupRoute
-  '/signup': typeof SignupRoute
   '/start': typeof StartRoute
   '/summary': typeof SummaryRoute
-  '/wearables': typeof WearablesRoute
   '/welcome': typeof WelcomeRoute
   '/checkin/$who': typeof CheckinWhoRoute
   '/join/$who': typeof JoinWhoRoute
@@ -204,23 +148,15 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/auth': typeof AuthRoute
-  '/board': typeof BoardRoute
-  '/checklist': typeof ChecklistRoute
   '/circle': typeof CircleRoute
   '/login': typeof LoginRoute
   '/maya': typeof MayaRoute
   '/more': typeof MoreRoute
   '/new': typeof NewRoute
   '/notifications': typeof NotificationsRoute
-  '/onboarding': typeof OnboardingRoute
   '/people': typeof PeopleRoute
-  '/schedule': typeof ScheduleRoute
-  '/setup': typeof SetupRoute
-  '/signup': typeof SignupRoute
   '/start': typeof StartRoute
   '/summary': typeof SummaryRoute
-  '/wearables': typeof WearablesRoute
   '/welcome': typeof WelcomeRoute
   '/checkin/$who': typeof CheckinWhoRoute
   '/join/$who': typeof JoinWhoRoute
@@ -234,23 +170,15 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/auth': typeof AuthRoute
-  '/board': typeof BoardRoute
-  '/checklist': typeof ChecklistRoute
   '/circle': typeof CircleRoute
   '/login': typeof LoginRoute
   '/maya': typeof MayaRoute
   '/more': typeof MoreRoute
   '/new': typeof NewRoute
   '/notifications': typeof NotificationsRoute
-  '/onboarding': typeof OnboardingRoute
   '/people': typeof PeopleRoute
-  '/schedule': typeof ScheduleRoute
-  '/setup': typeof SetupRoute
-  '/signup': typeof SignupRoute
   '/start': typeof StartRoute
   '/summary': typeof SummaryRoute
-  '/wearables': typeof WearablesRoute
   '/welcome': typeof WelcomeRoute
   '/checkin/$who': typeof CheckinWhoRoute
   '/join/$who': typeof JoinWhoRoute
@@ -265,23 +193,15 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/auth'
-    | '/board'
-    | '/checklist'
     | '/circle'
     | '/login'
     | '/maya'
     | '/more'
     | '/new'
     | '/notifications'
-    | '/onboarding'
     | '/people'
-    | '/schedule'
-    | '/setup'
-    | '/signup'
     | '/start'
     | '/summary'
-    | '/wearables'
     | '/welcome'
     | '/checkin/$who'
     | '/join/$who'
@@ -294,23 +214,15 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/auth'
-    | '/board'
-    | '/checklist'
     | '/circle'
     | '/login'
     | '/maya'
     | '/more'
     | '/new'
     | '/notifications'
-    | '/onboarding'
     | '/people'
-    | '/schedule'
-    | '/setup'
-    | '/signup'
     | '/start'
     | '/summary'
-    | '/wearables'
     | '/welcome'
     | '/checkin/$who'
     | '/join/$who'
@@ -323,23 +235,15 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
-    | '/auth'
-    | '/board'
-    | '/checklist'
     | '/circle'
     | '/login'
     | '/maya'
     | '/more'
     | '/new'
     | '/notifications'
-    | '/onboarding'
     | '/people'
-    | '/schedule'
-    | '/setup'
-    | '/signup'
     | '/start'
     | '/summary'
-    | '/wearables'
     | '/welcome'
     | '/checkin/$who'
     | '/join/$who'
@@ -353,23 +257,15 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  AuthRoute: typeof AuthRoute
-  BoardRoute: typeof BoardRoute
-  ChecklistRoute: typeof ChecklistRoute
   CircleRoute: typeof CircleRoute
   LoginRoute: typeof LoginRoute
   MayaRoute: typeof MayaRoute
   MoreRoute: typeof MoreRoute
   NewRoute: typeof NewRoute
   NotificationsRoute: typeof NotificationsRoute
-  OnboardingRoute: typeof OnboardingRoute
   PeopleRoute: typeof PeopleRoute
-  ScheduleRoute: typeof ScheduleRoute
-  SetupRoute: typeof SetupRoute
-  SignupRoute: typeof SignupRoute
   StartRoute: typeof StartRoute
   SummaryRoute: typeof SummaryRoute
-  WearablesRoute: typeof WearablesRoute
   WelcomeRoute: typeof WelcomeRoute
   CheckinWhoRoute: typeof CheckinWhoRoute
   JoinWhoRoute: typeof JoinWhoRoute
@@ -388,27 +284,6 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/auth': {
-      id: '/auth'
-      path: '/auth'
-      fullPath: '/auth'
-      preLoaderRoute: typeof AuthRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/board': {
-      id: '/board'
-      path: '/board'
-      fullPath: '/board'
-      preLoaderRoute: typeof BoardRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/checklist': {
-      id: '/checklist'
-      path: '/checklist'
-      fullPath: '/checklist'
-      preLoaderRoute: typeof ChecklistRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/circle': {
@@ -453,39 +328,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof NotificationsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/onboarding': {
-      id: '/onboarding'
-      path: '/onboarding'
-      fullPath: '/onboarding'
-      preLoaderRoute: typeof OnboardingRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/people': {
       id: '/people'
       path: '/people'
       fullPath: '/people'
       preLoaderRoute: typeof PeopleRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/schedule': {
-      id: '/schedule'
-      path: '/schedule'
-      fullPath: '/schedule'
-      preLoaderRoute: typeof ScheduleRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/setup': {
-      id: '/setup'
-      path: '/setup'
-      fullPath: '/setup'
-      preLoaderRoute: typeof SetupRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/signup': {
-      id: '/signup'
-      path: '/signup'
-      fullPath: '/signup'
-      preLoaderRoute: typeof SignupRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/start': {
@@ -500,13 +347,6 @@ declare module '@tanstack/react-router' {
       path: '/summary'
       fullPath: '/summary'
       preLoaderRoute: typeof SummaryRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/wearables': {
-      id: '/wearables'
-      path: '/wearables'
-      fullPath: '/wearables'
-      preLoaderRoute: typeof WearablesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/welcome': {
@@ -577,23 +417,15 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  AuthRoute: AuthRoute,
-  BoardRoute: BoardRoute,
-  ChecklistRoute: ChecklistRoute,
   CircleRoute: CircleRoute,
   LoginRoute: LoginRoute,
   MayaRoute: MayaRoute,
   MoreRoute: MoreRoute,
   NewRoute: NewRoute,
   NotificationsRoute: NotificationsRoute,
-  OnboardingRoute: OnboardingRoute,
   PeopleRoute: PeopleRoute,
-  ScheduleRoute: ScheduleRoute,
-  SetupRoute: SetupRoute,
-  SignupRoute: SignupRoute,
   StartRoute: StartRoute,
   SummaryRoute: SummaryRoute,
-  WearablesRoute: WearablesRoute,
   WelcomeRoute: WelcomeRoute,
   CheckinWhoRoute: CheckinWhoRoute,
   JoinWhoRoute: JoinWhoRoute,
