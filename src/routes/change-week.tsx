@@ -7,7 +7,7 @@ export const Route = createFileRoute('/change-week')({
     { name: 'description', content: 'Open to see your week.' },
     { property: 'og:title', content: 'Change your week' },
     { property: 'og:description', content: 'Open to see your week.' },
-    { property: 'og:image', content: 'https://dans-support.vercel.app/card-checkin-5.png' },
+    { property: 'og:image', content: 'https://dans-support.vercel.app/card-checkin-6.png' },
     { name: 'twitter:card', content: 'summary_large_image' },
   ] }),
   component: MayaWeekChange,

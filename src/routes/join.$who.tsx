@@ -12,7 +12,7 @@ export const Route = createFileRoute('/join/$who')({
     { name: 'description', content: 'Open to see what is needed.' },
     { property: 'og:title', content: 'You are invited' },
     { property: 'og:description', content: 'Open to see what is needed.' },
-    { property: 'og:image', content: 'https://dans-support.vercel.app/card-checkin-5.png' },
+    { property: 'og:image', content: 'https://dans-support.vercel.app/card-checkin-6.png' },
     { property: 'og:type', content: 'website' },
     { name: 'twitter:card', content: 'summary_large_image' },
   ] }),
