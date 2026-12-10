@@ -1,9 +1,9 @@
-import { WhoList } from './who';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { addCircleHelper, addCircleNeed, addCircleVisit, askCircleOpen, removeCircleVisit, assignCircleNeed, editCircleHelper, getCircle, getSetupOpen, getShareAsk, sayYes, startCircle } from '@/lib/setup.functions';
+import { addCircleHelper, addCircleNeed, addCircleVisit, removeCircleVisit, assignCircleNeed, editCircleHelper, getCircle, getSetupOpen, getShareAsk, sayYes, startCircle } from '@/lib/setup.functions';
 import { needKinds, type NeedKind } from '@/lib/setup';
-import { clock, dateLabel, helpAround, jobsFor, repeats, visitKinds, type HelpAround } from '@/lib/visits';
+import { helpAround, jobsFor, repeats, visitKinds, type HelpAround } from '@/lib/visits';
+import { TeamHome, TeamShell, TeamSummary, TeamVisits, type TeamTab } from './team';
 
 // Starting a new circle on a phone. Drawn in Paper, "9 · Three circles, plan to share". One question per screen.
 
@@ -32,8 +32,8 @@ function Message({ title, body }: { title: string; body: string }) {
   );
 }
 
-export function NewCircle({ circle, keyed }: { circle?: string | undefined; keyed?: string | undefined }) {
-  return circle && keyed ? <CirclePage circle={circle} keyed={keyed} /> : <Start />;
+export function NewCircle({ circle, keyed, tab }: { circle?: string | undefined; keyed?: string | undefined; tab?: TeamTab | undefined }) {
+  return circle && keyed ? <CirclePage circle={circle} keyed={keyed} tab={tab} /> : <Start />;
 }
 
 function Start() {
@@ -92,17 +92,15 @@ function Start() {
 
 type View = NonNullable<Awaited<ReturnType<typeof getCircle>>>;
 
-function CirclePage({ circle, keyed }: { circle: string; keyed: string }) {
+function CirclePage({ circle, keyed, tab }: { circle: string; keyed: string; tab?: TeamTab | undefined }) {
   const [view, setView] = useState<View | null | undefined>(undefined);
   const [note, setNote] = useState<Record<string, string>>({});
   const [adding, setAdding] = useState(false);
-  const [changing, setChanging] = useState<string | null>(null);
   const [newName, setNewName] = useState<string | null>(null);
   const [nameFailed, setNameFailed] = useState(false);
   const [editing, setEditing] = useState<{ id: string; name: string; sure: boolean } | null>(null);
   const [said, setSaid] = useState('');
   const [planning, setPlanning] = useState(false);
-  const [dropping, setDropping] = useState<string | null>(null);
 
   const pull = useCallback(() => getCircle({ data: { circle, key: keyed } }).then(setView).catch(() => setView(v => v ?? null)), [circle, keyed]);
   useEffect(() => {
@@ -110,6 +108,9 @@ function CirclePage({ circle, keyed }: { circle: string; keyed: string }) {
     const t = setInterval(pull, 5000);
     return () => clearInterval(t);
   }, [pull]);
+
+  // A note about the last tap belongs to the screen it happened on.
+  useEffect(() => { setSaid(''); }, [tab]);
 
   if (view === undefined) return <div className="c-join" aria-busy="true" />;
   if (view === null) return <Message title="This link doesn't work" body="Open the one you saved when you built the care team." />;
@@ -137,9 +138,26 @@ function CirclePage({ circle, keyed }: { circle: string; keyed: string }) {
   if (adding) return <AddNeed circle={circle} keyed={keyed} onDone={line => { setSaid(line); setAdding(false); void pull(); }} onBack={() => setAdding(false)} />;
 
   const ready = view.helpers.some(h => h.joined);
-  return (
-    <div className="c-join">
-      <div className="c-join-top">
+  // Setting up starts on the team page. Once someone is in, or something is needed, Home is the first thing.
+  const at: TeamTab = tab ?? (ready || view.needs.length ? 'home' : 'team');
+  const failed = "That didn't save. Please try again.";
+  const pick = async (task: string, person: string) => {
+    setSaid('');
+    try { const r = await assignCircleNeed({ data: { circle, key: keyed, task, person } }); setSaid(!r.ok ? failed : !r.asked ? 'Done.' : r.sent ? `Asked ${r.asked}.` : `Set to ${r.asked}. Nothing was texted.`); await pull(); }
+    catch { setSaid(failed); }
+  };
+  const remove = async (id: string) => {
+    try { const r = await removeCircleVisit({ data: { circle, key: keyed, id } }); if (!r.ok) setSaid(failed); await pull(); }
+    catch { setSaid(failed); }
+  };
+  const addVisit = () => { setSaid(''); setPlanning(true); };
+  const askOne = () => { setSaid(''); setAdding(true); };
+  const shell = (children: ReactNode) => <TeamShell circle={circle} keyed={keyed} tab={at}>{children}</TeamShell>;
+  if (at === 'home') return shell(<TeamHome circle={circle} keyed={keyed} view={view} onPick={(t, p) => void pick(t, p)} onAddVisit={addVisit} onAskOne={askOne} said={said} />);
+  if (at === 'summary') return shell(<TeamSummary circle={circle} keyed={keyed} view={view} />);
+  if (at === 'visits') return shell(<TeamVisits view={view} onAddVisit={addVisit} onRemove={id => void remove(id)} said={said} />);
+  return shell(
+    <>
         <span className="c-eyebrow">Keep this page's link</span>
         <h1 className="c-title c-title-big text-balance">{patient}'s care team</h1>
         {!view.lead.connected && view.lead.textDans && (
@@ -175,54 +193,9 @@ function CirclePage({ circle, keyed }: { circle: string; keyed: string }) {
               {nameFailed && <p className="c-body text-pretty" role="alert">That didn't save. Use letters only, up to six helpers.</p>}
             </form>
           )}
-        {view.visits.length > 0 && (
-          <section className="c-day">
-            <span className="c-eyebrow">Treatment plan</span>
-            <ul className="c-people">
-              {view.visits.map(v => (
-                <li key={v.id} className="c-person">
-                  <span className="c-stack c-grow"><strong>{v.what}</strong><small className="text-pretty">{v.next ? `${dateLabel(v.next)} at ${clock(v.time)}` : 'Finished'}{v.every ? `. ${repeats[v.every]!.label}` : ''}</small></span>
-                  <button type="button" className="c-link" onClick={async () => { if (dropping !== v.id) { setDropping(v.id); return; } setDropping(null); try { const r = await removeCircleVisit({ data: { circle, key: keyed, id: v.id } }); if (!r.ok) setSaid("That didn't save. Please try again."); await pull(); } catch { setSaid("That didn't save. Please try again."); } }}>{dropping === v.id ? 'Tap to remove' : 'Remove'}</button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        {view.needs.length > 0 && (
-          <section className="c-day">
-            <span className="c-eyebrow">Needed this week</span>
-            <ul className="c-people">
-              {view.needs.map(n => (
-                <li key={n.id}>
-                  <button type="button" className="c-tap c-person" aria-expanded={changing === n.id} onClick={() => setChanging(changing === n.id ? null : n.id)}>
-                    <span className="c-person-when">{dayNames[n.day]}</span>
-                    <span className="c-stack c-grow"><strong>{n.title}</strong><small>{n.time}. {n.status === 'accepted' ? `${n.who} said yes` : n.who ? `Waiting for ${n.who}` : 'Nobody free yet'}</small></span>
-                    <span className="c-link">Change</span>
-                  </button>
-                  {changing === n.id && (
-                    <WhoList
-                      job={n.title}
-                      choices={view.people.map(p => ({ id: p.id, name: p.name, free: p.free.includes(`${n.day}-${n.slot}`), current: n.owner === p.id }))}
-                      onPick={async person => {
-                        setChanging(null); setSaid('');
-                        try { const r = await assignCircleNeed({ data: { circle, key: keyed, task: n.id, person } }); setSaid(!r.ok ? "That didn't save. Please try again." : !r.asked ? 'Done.' : r.sent ? `Asked ${r.asked}.` : `Set to ${r.asked}. Nothing was texted.`); await pull(); }
-                        catch { setSaid("That didn't save. Please try again."); }
-                      }}
-                    />
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        {ready && view.needs.some(n => !n.who) && <button type="button" className="c-link" onClick={async () => { setSaid(''); try { const r = await askCircleOpen({ data: { circle, key: keyed } }); setSaid(r?.asked.length ? `${r.sent ? 'Asked' : 'Set for'} ${r.asked.join(' and ')}.` : 'Nobody is free for the rest yet.'); await pull(); } catch { setSaid("That didn't save. Please try again."); } }}>Ask whoever is free</button>}
         {said && <p className="c-muted text-pretty" role="status">{said}</p>}
-      </div>
-      <div className="c-join-end">
-        <button type="button" className="c-btn c-btn-main c-btn-full" onClick={() => { setSaid(''); setPlanning(true); }}>Add a visit</button>
-        <button type="button" className="c-link c-center" disabled={!ready} onClick={() => { setSaid(''); setAdding(true); }}>{ready ? 'Ask for one thing' : 'Waiting for a helper to join'}</button>
-      </div>
-    </div>
+        {!ready && <p className="c-muted c-center">Waiting for a helper to join.</p>}
+    </>
   );
 }
 
@@ -243,7 +216,7 @@ function AddVisit({ circle, keyed, patient, onDone, onBack }: { circle: string; 
     try {
       const r = await addCircleVisit({ data: { circle, key: keyed, visit } });
       if (r.ok) {
-        onDone(!r.jobs ? 'Saved. Dans lists the help on the Monday of that week.' : r.asked.length ? `${r.sent ? 'Asked' : 'Set for'} ${r.asked.join(' and ')}.${r.open ? ` ${r.open} still need someone.` : ''}` : 'Saved. Nobody is free yet.');
+        onDone(!r.jobs ? 'Saved. Dans lists the help on the Monday of that week.' : r.asked.length ? `${r.sent ? 'Asked' : 'Set for'} ${r.asked.join(' and ')}.${r.open ? ` ${r.open} still ${r.open === 1 ? 'needs' : 'need'} someone.` : ''}` : 'Saved. Nobody is free yet.');
         return;
       }
       setFailed(true);
