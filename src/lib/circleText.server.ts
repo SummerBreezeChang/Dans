@@ -1,7 +1,7 @@
 import { addedTitle, declinedTitle, deriveRequests, noteTitle, resolutionDetail } from './requests';
 import { whenText } from './careSync.functions';
 import { byWhen, homeCircle, inCircle, loadCircles, patientName } from './circles';
-import { parseAskRef, routeText, sendOnce, toE164 } from './linq.server';
+import { parseAskRef, routeText, sendCard, sendOnce, toE164 } from './linq.server';
 
 // Three things anyone in a circle can text at any time:
 //   WEEK                      who is doing what
@@ -13,7 +13,7 @@ const days = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const slots = ['Morning', 'Afternoon', 'Evening'] as const;
 
-export type CircleCommand = { kind: 'week' } | { kind: 'checkin' } | { kind: 'away'; name: string | null } | { kind: 'maya'; words: string } | { kind: 'request'; add: boolean } | { kind: 'team'; words: string } | { kind: 'free' | 'busy'; days: number[]; slots: string[] };
+export type CircleCommand = { kind: 'week' } | { kind: 'checkin' } | { kind: 'mayaCheckin' } | { kind: 'mayaWeek'; answer: 'same' | 'changed' | 'none' } | { kind: 'away'; name: string | null } | { kind: 'maya'; words: string } | { kind: 'request'; add: boolean } | { kind: 'team'; words: string } | { kind: 'free' | 'busy'; days: number[]; slots: string[] };
 
 export function readCommand(text: string): CircleCommand | null {
   const said = text.replace(/^\s*\[[^\]]*\]\s*/, '').trim();
@@ -21,6 +21,10 @@ export function readCommand(text: string): CircleCommand | null {
   if (team) return { kind: 'team', words: team[1]!.slice(0, 300) };
   const t = said.toLowerCase().replace(/[.!?]+$/, '');
   if (/^(monday|check ?-?in)$/.test(t)) return { kind: 'checkin' };
+  if (t === 'maya monday') return { kind: 'mayaCheckin' };
+  if (t === 'same') return { kind: 'mayaWeek', answer: 'same' };
+  if (t === 'change') return { kind: 'mayaWeek', answer: 'changed' };
+  if (/^no help( this week)?$/.test(t)) return { kind: 'mayaWeek', answer: 'none' };
   // "I'm away this week", or the lead saying it for someone: "Nancy is away".
   const away = /^(?:(?:i'?m|i am) |([a-z]+) is )?(?:away|not available|unavailable|out of town|travell?ing|can[’']?t help)(?: this week)?(?: for work)?$/.exec(t.replace(/’/g, "'"));
   if (away) return { kind: 'away', name: away[1] ?? null };
@@ -137,6 +141,24 @@ export async function circleText(from: string, text: string, eventId: string): P
     if (!lead) await sendOnce(`wh:${eventId}:away`, from, `Got it, ${first(who.name)}. You're off this week${r.moved + r.open ? ' and your jobs are being passed on' : ''}.`);
     else if (!(r.moved + r.open)) await sendOnce(`wh:${eventId}:away`, from, `Got it. ${first(who.name)} is off this week and had no jobs to move.`);
     return 'away';
+  }
+
+  if (command.kind === 'mayaCheckin' || command.kind === 'mayaWeek') {
+    // Maya has no phone of her own yet, so the lead's phone speaks for her.
+    const lead = (mine as any[]).find(p => p.id === circles.of(p).leadId && circles.of(p).id === homeCircle);
+    if (!lead) return null;
+    const { changeWeekLink, mayaWasAsked, saveMayaWeek, sendMayaCheckin } = await import('./maya.server');
+    if (command.kind === 'mayaCheckin') {
+      await sendMayaCheckin(db as never, `test-${eventId}`);
+      return 'mayaCheckin';
+    }
+    if (!(await mayaWasAsked(db as never))) return null;
+    if (command.answer === 'changed') await sendCard(`wh:${eventId}:maya-week`, from, changeWeekLink);
+    else {
+      const saved = await saveMayaWeek(db as never, command.answer);
+      await sendOnce(`wh:${eventId}:maya-week`, from, !saved ? "That didn't save. Try again." : command.answer === 'same' ? 'Same as usual. Rest well, Maya.' : 'A quiet week. Dans checks with you again next Monday.');
+    }
+    return 'mayaWeek';
   }
 
   if (command.kind === 'maya' || command.kind === 'request') {

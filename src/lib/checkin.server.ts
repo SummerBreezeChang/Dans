@@ -50,6 +50,10 @@ export async function sendCheckins(now = new Date()) {
   const [{ data: settings }, { data: cg }] = await Promise.all([db.from('care_settings').select('live_sms').eq('id', 1).maybeSingle(), db.from('care_caregivers').select('*')]);
   if (!settings?.live_sms) return { sent: 0, week, reason: 'texting is off' };
   const circles = await loadCircles(db);
+  // Maya is asked first. Anything she skipped last week goes back on.
+  const { restoreSkipped, sendMayaCheckin } = await import('./maya.server');
+  await restoreSkipped(db as never, now);
+  await sendMayaCheckin(db as never, week, now);
   let sent = 0;
   for (const circle of circles.all) {
     let inThis = 0;
