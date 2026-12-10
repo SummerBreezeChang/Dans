@@ -1,6 +1,7 @@
+import { WhoList } from './who';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { addCircleHelper, addCircleNeed, editCircleHelper, getCircle, getSetupOpen, getShareAsk, sayYes, startCircle } from '@/lib/setup.functions';
+import { addCircleHelper, addCircleNeed, assignCircleNeed, editCircleHelper, getCircle, getSetupOpen, getShareAsk, sayYes, startCircle } from '@/lib/setup.functions';
 import { needKinds, type NeedKind } from '@/lib/setup';
 
 // Starting a new circle on a phone. Drawn in Paper, "9 · Three circles, plan to share". One question per screen.
@@ -94,6 +95,7 @@ function CirclePage({ circle, keyed }: { circle: string; keyed: string }) {
   const [view, setView] = useState<View | null | undefined>(undefined);
   const [note, setNote] = useState<Record<string, string>>({});
   const [adding, setAdding] = useState(false);
+  const [changing, setChanging] = useState<string | null>(null);
   const [newName, setNewName] = useState<string | null>(null);
   const [nameFailed, setNameFailed] = useState(false);
   const [editing, setEditing] = useState<{ id: string; name: string; sure: boolean } | null>(null);
@@ -174,9 +176,23 @@ function CirclePage({ circle, keyed }: { circle: string; keyed: string }) {
             <span className="c-eyebrow">Needed this week</span>
             <ul className="c-people">
               {view.needs.map(n => (
-                <li key={n.id} className="c-person">
-                  <span className="c-person-when">{dayNames[n.day]}</span>
-                  <span className="c-stack c-grow"><strong>{n.title}</strong><small>{n.status === 'accepted' ? `${n.who} said yes` : n.who ? `Waiting for ${n.who}` : 'Nobody free yet'}</small></span>
+                <li key={n.id}>
+                  <button type="button" className="c-tap c-person" aria-expanded={changing === n.id} onClick={() => setChanging(changing === n.id ? null : n.id)}>
+                    <span className="c-person-when">{dayNames[n.day]}</span>
+                    <span className="c-stack c-grow"><strong>{n.title}</strong><small>{n.status === 'accepted' ? `${n.who} said yes` : n.who ? `Waiting for ${n.who}` : 'Nobody free yet'}</small></span>
+                    <span className="c-link">Change</span>
+                  </button>
+                  {changing === n.id && (
+                    <WhoList
+                      job={n.title}
+                      choices={view.people.map(p => ({ id: p.id, name: p.name, free: p.free.includes(`${n.day}-${n.slot}`), current: n.owner === p.id }))}
+                      onPick={async person => {
+                        setChanging(null); setSaid('');
+                        try { const r = await assignCircleNeed({ data: { circle, key: keyed, task: n.id, person } }); setSaid(!r.ok ? "That didn't save. Please try again." : !r.asked ? 'Done.' : r.sent ? `Asked ${r.asked}.` : `Set to ${r.asked}. Nothing was texted.`); await pull(); }
+                        catch { setSaid("That didn't save. Please try again."); }
+                      }}
+                    />
+                  )}
                 </li>
               ))}
             </ul>

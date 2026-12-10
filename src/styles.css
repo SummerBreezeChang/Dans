@@ -315,3 +315,6 @@
 .c-btn-soft{background:var(--surface)}
 .c-center-text{text-align:center}
 .c-btn-full:disabled{opacity:1;background:var(--surface);color:var(--muted-foreground)}
+/* A row you can tap, with the button look taken off. */
+:where(button.c-tap){display:flex;width:100%;border:0;background:none;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
+:where(button.c-tap)>.c-line{flex:1}

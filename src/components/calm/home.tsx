@@ -5,6 +5,7 @@ import { byTime, doesWhat, numberWord, firstName, shortTitle, shortWhen, visitsF
 import { fits, nextOpen } from '@/lib/weekPlan';
 import { LineRow } from './parts';
 import { Handover, Requests } from './requests';
+import { WhoList } from './who';
 
 // Home asks one question: who is next for the soonest open task.
 
@@ -16,7 +17,8 @@ function hasSetUp() {
 }
 
 export function Home() {
-  const { state, askPerson, takeTask } = useCare();
+  const { state, askPerson, takeTask, liveSms } = useCare();
+  const [changing, setChanging] = useState<string>();
   const navigate = useNavigate();
   // The front door: a phone that has not been through setup starts there, not on a sample week.
   useEffect(() => { if (!hasSetUp()) void navigate({ to: '/start', replace: true }); }, [navigate]);
@@ -41,7 +43,21 @@ export function Home() {
   );
 
   const headline = open.length ? `${numberWord(covered)} of ${numberWord(tasks.length).toLowerCase()} are covered. ${numberWord(open.length)} ${open.length === 1 ? 'needs' : 'need'} someone.` : 'The week is covered.';
-  const row = (t: typeof tasks[number]) => <LineRow key={t.id} task={t} people={state.people} me={ME} title={shortTitle(t)} {...(t.appointment ? {} : { sub: shortWhen(t) })} />;
+  const row = (t: typeof tasks[number]) => (
+    <div key={t.id}>
+      <button type="button" className="c-tap" aria-expanded={changing === t.id} disabled={t.status === 'done'} onClick={() => setChanging(changing === t.id ? undefined : t.id)}>
+        <LineRow task={t} people={state.people} me={ME} title={shortTitle(t)} {...(t.appointment ? {} : { sub: shortWhen(t) })} />
+      </button>
+      {changing === t.id && (
+        <WhoList
+          job={t.title}
+          choices={state.people.map(p => ({ id: p.id, name: p.id === ME ? 'You' : firstName(p), free: p.availability.includes(`${t.day}-${t.slot}`), current: t.owner === p.id }))}
+          onPick={id => { askPerson(t.id, id); setChanging(undefined); }}
+          note={liveSms ? 'Dans texts them to ask.' : 'Texting is off, so nothing is sent.'}
+        />
+      )}
+    </div>
+  );
 
   return (
     <>

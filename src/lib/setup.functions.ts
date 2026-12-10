@@ -35,6 +35,13 @@ export const editCircleHelper = createServerFn({ method: 'POST' })
     return s.allowed('lead', data.circle, data.key) ? s.editHelper(data.circle, data.person, data.name) : { ok: false };
   });
 
+export const assignCircleNeed = createServerFn({ method: 'POST' })
+  .inputValidator((d: unknown) => z.object({ circle, key, task: z.string().regex(/^[a-z]{2,20}-task-\d{1,3}$/), person: z.string().regex(/^[a-z]{2,20}$/) }).parse(d))
+  .handler(async ({ data }) => {
+    const s = await import('./setup.server');
+    return s.allowed('lead', data.circle, data.key) ? s.assignNeed(data.circle, data.task, data.person) : { ok: false as const };
+  });
+
 export const getShareAsk = createServerFn({ method: 'GET' })
   .inputValidator((d: unknown) => z.object({ circle, key }).parse(d))
   .handler(async ({ data }) => {

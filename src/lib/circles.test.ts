@@ -221,6 +221,19 @@ describe('the story by text', () => {
     expect(times.sort(byWhen).map(t => t.time)).toEqual(['8:00 AM', '9:00 AM', '12:30 PM', '6:00 PM']);
   });
 
+  it('lets the lead choose who does a job, and the old person can no longer take it', async () => {
+    vi.stubEnv('SETUP_CODE', 'storycode');
+    tables['care_settings'] = [{ id: 1, live_sms: true }];
+    const { assignNeed } = await import('./setup.server');
+    expect((await assignNeed('b', 'b-task-1', 'henry')).ok).toBe(false);
+    expect(await assignNeed('b', 'b-task-1', 'btom')).toMatchObject({ ok: true, asked: 'Tom', sent: true });
+    expect(taskNow('b-task-1')).toMatchObject({ owner: 'btom', status: 'assigned' });
+    expect(texts[0]).toContain('[Maya B · Tom] Tom, can you');
+    expect(await assignNeed('b', 'b-task-1', 'bdev')).toMatchObject({ ok: true, asked: null });
+    expect(taskNow('b-task-1')).toMatchObject({ owner: 'bdev', status: 'accepted' });
+    expect(taskNow('task-1')['owner']).toBe('henry');
+  });
+
   it('removing someone frees their jobs and leaves the lead', async () => {
     vi.stubEnv('SETUP_CODE', 'storycode');
     const { editHelper } = await import('./setup.server');
