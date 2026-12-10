@@ -1,5 +1,5 @@
 import { careQuestion, smsKey } from './careSync.functions';
-import { homeCircle, inCircle, loadCircles } from './circles';
+import { homeCircle, inCircle, loadCircles, patientName } from './circles';
 import { answerLine } from './careSync.functions';
 import { applyAnswers, changeText, checkinAnswerLine, checkinQuestion, checkinTitle, parseEntry, sentTitle, weekStart, type Presets, type WeekAnswer } from './checkin';
 import { matchWeek } from './weekPlan';
@@ -100,7 +100,7 @@ export async function matchThisWeek(now = new Date(), only?: string) {
       const route = person ? routeText(person.phone, person.name, undefined, circles.label(circle)) : null;
       if (!person || !route) continue;
       const at = { day: t.day, time: t.time };
-      const r = await sendAsk(smsKey(t.id, person.id, 'assigned', at), route.to, route.prefix + careQuestion('assigned', person.name, t.title, at), answerLine, t.id, person.id);
+      const r = await sendAsk(smsKey(t.id, person.id, 'assigned', at), route.to, route.prefix + careQuestion('assigned', person.name, t.title, at, patientName(circle)), answerLine, t.id, person.id);
       if (r.ok) texted++;
     }
   }

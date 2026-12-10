@@ -1,0 +1,129 @@
+import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
+import { helpKinds } from './join.functions';
+import { answerLine, careQuestion } from './careSync.functions';
+import { homeCircle, inCircle, loadCircles, patientName } from './circles';
+import { routeText, sendAsk, sendOnce, toE164 } from './linq.server';
+import { fits } from './weekPlan';
+import type { CareTask, Caregiver, Category, Help, Slot } from './assignmentEngine';
+import { needKinds, type NeedKind } from './setup';
+
+// Starting a new circle from the phone. No phone number is ever typed in: each person texts
+// Dans once, and that message is where their number comes from.
+
+export { helpKinds };
+const maxCircles = 20;
+const maxNeeds = 20;
+
+/** The setup page works only for people given this code. Unset means the page is closed. */
+const secret = () => process.env['SETUP_CODE'] ?? '';
+export const setupOpen = () => secret().length >= 6;
+
+const sign = (what: string) => createHmac('sha256', secret()).update(what).digest('hex').slice(0, 16);
+const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+/** 'lead' runs the circle. 'yes' only lets the patient say yes. */
+export const allowed = (what: 'lead' | 'yes', circle: string, key: string) => setupOpen() && same(key, sign(`${what}:${circle}`));
+
+const letters = (n: number) => Array.from({ length: n }, () => String.fromCharCode(97 + randomInt(26))).join('');
+const first = (name: string) => name.split(' ')[0] ?? name;
+const sharedTitle = (patient: string) => `${patient} shared the week`;
+
+export function connectLink(personId: string, name: string) {
+  const to = toE164(process.env['LINQ_FROM_NUMBER']);
+  if (!to || !setupOpen()) return null;
+  const body = `Hi Dans, it's ${first(name)}. (code ${personId}-${sign(`phone:${personId}`)})`;
+  return `sms:${to}?&body=${encodeURIComponent(body)}`;
+}
+
+/** A text carrying a connect code saves that phone for that person. Returns their id, or null if this is any other text. */
+export async function connectPhone(from: string, text: string, eventId: string): Promise<string | null> {
+  const found = /\(code ([a-z]{2,20})-([0-9a-f]{16})\)/.exec(text);
+  if (!found || !setupOpen()) return null;
+  const [, id, code] = found as unknown as [string, string, string];
+  if (!same(code, sign(`phone:${id}`))) return null;
+  const { supabaseAdmin: db } = await import('@/integrations/supabase/client.server');
+  const { data: person } = await db.from('care_caregivers').select('id,name,circle').eq('id', id).maybeSingle();
+  if (!person || (person.circle ?? homeCircle) === homeCircle) return null;
+  const { error } = await db.from('care_caregivers').update({ phone: from }).eq('id', id);
+  if (error) return null;
+  const circle = (await loadCircles(db)).of(person as any);
+  const when = id === circle.leadId ? 'when something needs you' : `when ${circle.patient} needs something`;
+  await sendOnce(`wh:${eventId}:connected`, from, `Thanks, ${first(person.name)}. You're connected. I'll text you ${when}.`);
+  return id;
+}
+
+export async function createCircle(input: { code: string; patient: string; lead: string; helpers: string[] }) {
+  if (!setupOpen() || !same(input.code, secret())) return { ok: false as const, reason: 'code' as const };
+  const { supabaseAdmin: db } = await import('@/integrations/supabase/client.server');
+  const { all } = await loadCircles(db);
+  if (all.length >= maxCircles) return { ok: false as const, reason: 'full' as const };
+  const circle = letters(8);
+  const lead = letters(14);
+  const person = (id: string, name: string) => ({ id, name, phone: null, cap: 3, availability: [] as string[], circle });
+  const made = await db.from('care_circles').insert({ id: circle, patient: input.patient, lead_id: lead });
+  if (made.error) return { ok: false as const, reason: 'save' as const };
+  const { error } = await db.from('care_caregivers').insert([person(lead, input.lead), ...input.helpers.map(h => person(letters(14), h))]);
+  if (error) return { ok: false as const, reason: 'save' as const };
+  return { ok: true as const, circle, key: sign(`lead:${circle}`) };
+}
+
+async function rowsFor(circle: string) {
+  const { supabaseAdmin: db } = await import('@/integrations/supabase/client.server');
+  const circles = await loadCircles(db);
+  const found = circles.all.find(c => c.id === circle && c.id !== homeCircle);
+  if (!found) return null;
+  const [{ data: cg }, { data: tasks }, { data: log }] = await Promise.all([
+    db.from('care_caregivers').select('*').eq('circle', circle),
+    db.from('care_tasks').select('*').eq('circle', circle),
+    db.from('care_activity').select('title').eq('circle', circle),
+  ]);
+  return { db, circles, circle: found, people: inCircle(cg, circle) as any[], tasks: inCircle(tasks, circle) as any[], titles: new Set((log ?? []).map((a: any) => String(a.title))) };
+}
+
+export async function circleView(circle: string) {
+  const r = await rowsFor(circle);
+  if (!r) return null;
+  const lead = r.people.find(p => p.id === r.circle.leadId);
+  const name = (id: string | null) => r.people.find(p => p.id === id)?.name ?? null;
+  return {
+    patient: r.circle.patient,
+    shared: r.titles.has(sharedTitle(r.circle.patient)),
+    yesKey: sign(`yes:${circle}`),
+    lead: { name: lead?.name ?? 'You', connected: !!lead?.phone, textDans: lead ? connectLink(lead.id, lead.name) : null },
+    helpers: r.people.filter(p => p.id !== r.circle.leadId).map(p => ({ id: p.id as string, name: p.name as string, joined: p.availability.length > 0, connected: !!p.phone })),
+    needs: r.tasks.sort((a, b) => a.day - b.day).map(t => ({ id: t.id as string, title: t.title as string, day: t.day as number, time: t.time as string, who: name(t.owner), status: t.status as string })),
+  };
+}
+
+export async function shareWeek(circle: string) {
+  const r = await rowsFor(circle);
+  if (!r) return { ok: false };
+  if (r.titles.has(sharedTitle(r.circle.patient))) return { ok: true };
+  const { error } = await r.db.from('care_activity').insert({ title: sharedTitle(r.circle.patient), detail: 'Said yes on the setup page.', circle });
+  return { ok: !error };
+}
+
+export async function patientOf(circle: string) {
+  const r = await rowsFor(circle);
+  return r ? { patient: r.circle.patient, lead: first(r.people.find(p => p.id === r.circle.leadId)?.name ?? 'Your family'), shared: r.titles.has(sharedTitle(r.circle.patient)) } : null;
+}
+
+const times: Record<Slot, string> = { Morning: '10:00 AM', Afternoon: '2:00 PM', Evening: '6:00 PM' };
+
+/** Adds something that is needed and asks the free helper with the least to do. */
+export async function addNeed(circle: string, kind: NeedKind, day: number, slot: Slot) {
+  const r = await rowsFor(circle);
+  if (!r) return { ok: false as const };
+  if (r.tasks.length >= maxNeeds) return { ok: false as const };
+  const need = needKinds[kind];
+  const task: CareTask = { id: `${circle}-task-${r.tasks.length + 1}`, title: need.title, category: need.category as Category, day, slot, time: times[slot], duration: 0, status: 'unclaimed', approved: true, published: true, notes: '' };
+  const people: Caregiver[] = r.people.map(p => ({ id: p.id, name: p.name, initials: '', role: 'Secondary Caregiver', visibility: 'Task-only', cap: p.cap, availability: p.availability, ...(p.phone ? { contact: p.phone } : {}), ...(p.helps ? { helps: p.helps as Help[] } : {}) }));
+  const current: CareTask[] = r.tasks.map(t => ({ ...task, id: t.id, day: t.day, slot: t.slot, owner: t.owner ?? undefined, status: t.status }));
+  const who = fits(task, current, people, r.circle.leadId)[0];
+  const { error } = await r.db.from('care_tasks').insert({ id: task.id, title: task.title, category: task.category, day, slot, time: task.time, owner: who?.id ?? null, status: who ? 'assigned' : 'unclaimed', declined_by: [], published: true, circle });
+  if (error) return { ok: false as const };
+  if (!who) return { ok: true as const, asked: null, sent: false };
+  const { data: settings } = await r.db.from('care_settings').select('live_sms').eq('id', 1).maybeSingle();
+  const route = settings?.live_sms ? routeText(who.contact, who.name, undefined, r.circles.label(r.circle)) : null;
+  const text = route ? await sendAsk(`need:${task.id}:${who.id}`, route.to, route.prefix + careQuestion('assigned', who.name, task.title, { day, time: task.time }, patientName(r.circle)), answerLine, task.id, who.id) : null;
+  return { ok: true as const, asked: who.name, sent: !!text?.ok };
+}

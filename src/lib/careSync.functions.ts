@@ -41,9 +41,9 @@ export const whenText = (when: When) => when.day === 7 ? `Mon, Nov 23 at ${when.
 export const answerLine = '\u{1F44D} reply YES / \u{1F44E} reply PASS';
 
 /** Turns a task title into what follows "can you". Rides and pickups name Maya, not the reason. */
-export function askPhrase(title: string) {
-  if (/^ride to /i.test(title)) return 'drive Maya to her appointment';
-  if (/^pick up prescriptions/i.test(title)) return "pick up Maya's prescriptions";
+export function askPhrase(title: string, patient = 'Maya') {
+  if (/^ride to /i.test(title)) return patient === 'Maya' ? 'drive Maya to her appointment' : `drive ${patient} to an appointment`;
+  if (/^pick up prescriptions/i.test(title)) return `pick up ${patient}'s prescriptions`;
   return title.charAt(0).toLowerCase() + title.slice(1);
 }
 
@@ -62,28 +62,28 @@ export const leadId = 'summer';
 export const whichCircleText = 'I have questions from more than one circle. Thumbs up the one you mean, or reply to that message.';
 
 /** What the lead hears when a helper passes: who passed, and who Dans would ask next. */
-export function leadText(lead: string, passed: string, title: string, when: When, next: string | undefined) {
-  const said = `${lead.split(' ')[0]}, ${passed.split(' ')[0]} can't ${askPhrase(title)} ${whenText(when)}.`;
+export function leadText(lead: string, passed: string, title: string, when: When, next: string | undefined, patient?: string) {
+  const said = `${lead.split(' ')[0]}, ${passed.split(' ')[0]} can't ${askPhrase(title, patient)} ${whenText(when)}.`;
   return next ? `${said} ${next.split(' ')[0]} is free then. Ask ${next.split(' ')[0]}?` : `${said} Nobody else is free then. Can you take it?`;
 }
 
 /** What the lead hears when Dans has already asked the next person, or nobody is free. */
-export function passedText(lead: string, passed: string, title: string, when: When, next: string | undefined) {
-  const said = `${lead.split(' ')[0]}, ${passed.split(' ')[0]} can't ${askPhrase(title)} ${whenText(when)}.`;
+export function passedText(lead: string, passed: string, title: string, when: When, next: string | undefined, patient?: string) {
+  const said = `${lead.split(' ')[0]}, ${passed.split(' ')[0]} can't ${askPhrase(title, patient)} ${whenText(when)}.`;
   return next ? `${said} I asked ${next.split(' ')[0]}.` : `${said} Nobody else is free then. Can you take it?`;
 }
 
 /** The morning-of reminder. Wording from Summer, 2026-11-16. */
-export function reminderText(name: string, title: string, time: string) {
-  return `${name.split(' ')[0]}, today at ${time} you will ${askPhrase(title)}. Are you still able to do it?`;
+export function reminderText(name: string, title: string, time: string, patient?: string) {
+  return `${name.split(' ')[0]}, today at ${time} you will ${askPhrase(title, patient)}. Are you still able to do it?`;
 }
 
 /** The question on its own. On iMessage two choices to tap follow it, so the answer line is not needed. */
-export function careQuestion(event: 'assigned' | 'reassigned' | 'moved', name: string, title: string, when: When) {
+export function careQuestion(event: 'assigned' | 'reassigned' | 'moved', name: string, title: string, when: When, patient?: string) {
   const first = name.split(' ')[0];
   return event === 'moved'
-    ? `${first}, plans changed. Can you still ${askPhrase(title)} ${whenText(when)}?`
-    : `${first}, can you ${askPhrase(title)} ${whenText(when)}?`;
+    ? `${first}, plans changed. Can you still ${askPhrase(title, patient)} ${whenText(when)}?`
+    : `${first}, can you ${askPhrase(title, patient)} ${whenText(when)}?`;
 }
 
 const changeSchema = z.object({

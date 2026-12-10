@@ -27,8 +27,9 @@ function query(table: string) {
     limit: () => q,
     maybeSingle: () => Promise.resolve({ data: rows()[0] ?? null, error: null }),
     update: (v: Row) => ((change = v), q),
-    insert: (v: Row) => {
+    insert: (v: Row | Row[]) => {
       const list = (tables[table] ??= []);
+      if (Array.isArray(v)) return (list.push(...v.map(r => ({ ...r }))), Promise.resolve({ error: null }));
       if (v['key'] && list.some(r => r['key'] === v['key'])) return Promise.resolve({ error: { code: '23505' } });
       list.push({ ...v });
       return Promise.resolve({ error: null });
@@ -104,5 +105,41 @@ describe('circles on one phone', () => {
   it('labels a test text with the circle, and still reads an answer that quotes the label', () => {
     expect(routeText(null, 'Ana Lee', phone, 'Maya B')).toEqual({ to: phone, prefix: '[Maya B · Ana] ' });
     expect(readReply('[Maya B · Ana] yes')).toBe('yes');
+  });
+});
+
+describe('a circle made on the setup page', () => {
+  const connectText = async (id: string, name: string) => decodeURIComponent((await import('./setup.server')).connectLink(id, name)!.split('body=')[1]!);
+  const words = (text: string) => ({ sender_handle: { handle: '+14155550123' }, parts: [{ type: 'text', value: text }] });
+
+  it('stays closed without the setup code, and refuses a wrong one', async () => {
+    const { createCircle } = await import('./setup.server');
+    const input = { code: 'open-sesame', patient: 'Rosa', lead: 'Sam', helpers: ['Jo'] };
+    expect(await createCircle(input)).toEqual({ ok: false, reason: 'code' });
+    vi.stubEnv('SETUP_CODE', 'something-else');
+    expect(await createCircle(input)).toEqual({ ok: false, reason: 'code' });
+  });
+
+  it('saves a phone only from that person\'s own text, then asks them by name', async () => {
+    vi.stubEnv('SETUP_CODE', 'open-sesame');
+    tables['care_settings'] = [{ id: 1, live_sms: true }];
+    const { createCircle, addNeed, allowed, circleView } = await import('./setup.server');
+    const made = await createCircle({ code: 'open-sesame', patient: 'Rosa', lead: 'Sam', helpers: ['Jo'] });
+    if (!made.ok) throw new Error('not made');
+    expect(allowed('lead', made.circle, made.key)).toBe(true);
+    expect(allowed('yes', made.circle, made.key)).toBe(false);
+    const jo = tables['care_caregivers']!.find(p => p['name'] === 'Jo')!;
+    jo['availability'] = ['1-Morning'];
+
+    const real = await connectText(jo['id'], 'Jo');
+    await handleLinqWebhook(incoming('c1', words(real.replace(/-[0-9a-f]{16}/, '-0000000000000000'))));
+    expect(jo['phone']).toBeNull();
+    await handleLinqWebhook(incoming('c2', words(real)));
+    expect(jo['phone']).toBe('+14155550123');
+
+    expect(await addNeed(made.circle, 'ride', 1, 'Morning')).toEqual({ ok: true, asked: 'Jo', sent: true });
+    expect(texts.at(-1)).toContain('Jo, can you drive Rosa to an appointment Tue, Nov 17 at 10:00 AM?');
+    expect((await circleView(made.circle))!.needs).toHaveLength(1);
+    expect(tables['care_tasks']!.find(t => t['id'] === 'task-1')!['owner']).toBe('henry');
   });
 });

@@ -18,5 +18,8 @@ export async function loadCircles(db: { from: (t: string) => any }) {
   };
 }
 
+/** The name used inside a text. The home circle's texts keep the wording they have always had. */
+export const patientName = (c: Circle) => (c.id === homeCircle ? 'Maya' : c.patient);
+
 export const inCircle = <T extends { circle?: string | null }>(rows: T[] | null | undefined, id: string) =>
   (rows ?? []).filter(r => (r.circle ?? homeCircle) === id);

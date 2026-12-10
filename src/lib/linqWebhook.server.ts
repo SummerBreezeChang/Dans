@@ -1,5 +1,5 @@
 import { answerLine, careQuestion, leadText, passedText, whenText, whichCircleText } from './careSync.functions';
-import { inCircle, loadCircles } from './circles';
+import { inCircle, loadCircles, patientName } from './circles';
 import { loadPrefs } from './notify.functions';
 import { changeText } from './checkin';
 import { checkinLink, saveWeekAnswer } from './checkin.server';
@@ -57,6 +57,12 @@ export async function handleLinqWebhook(request: Request): Promise<Response> {
   try { payload = JSON.parse(body); } catch { return Response.json({ error: 'Invalid JSON' }, { status: 400 }); }
   const { from, messageId, answer, note, reaction } = await readEvent(payload);
   if (!from) return Response.json({ ignored: true });
+  // Someone connecting their phone from the setup page. They text first, so their number is never typed in.
+  if (payload.event_type === 'message.received') {
+    const { connectPhone } = await import('./setup.server');
+    const connected = await connectPhone(from, note, id);
+    if (connected) return Response.json({ connected });
+  }
   // A thumb that was changed to another thumb: only the one on the message now counts.
   if (reaction !== undefined && messageId) {
     const now = await currentReactions(messageId);
@@ -144,7 +150,7 @@ export async function handleLinqWebhook(request: Request): Promise<Response> {
     await db.from('care_tasks').update({ owner: person.id, status: 'assigned', updated_at: new Date().toISOString() }).eq('id', task.id);
     await log(`Asked ${who}`, `${lead?.name.split(' ')[0] ?? 'The lead'} said yes. Dans asked ${person.name} about "${task.title}" (${whenText({ day: task.day, time: task.time })}).`);
     const route = reach(person);
-    if (route) await sendAsk(`wh:${id}:new`, route.to, route.prefix + careQuestion('reassigned', person.name, task.title, { day: task.day, time: task.time }), answerLine, task.id, person.id);
+    if (route) await sendAsk(`wh:${id}:new`, route.to, route.prefix + careQuestion('reassigned', person.name, task.title, { day: task.day, time: task.time }, patientName(circle)), answerLine, task.id, person.id);
     await sendOnce(`wh:${id}:leadyes`, from, `Done. I asked ${who}.`);
     return Response.json({ changed: true, task: task.id, to: person.id });
   }
@@ -189,8 +195,8 @@ export async function handleLinqWebhook(request: Request): Promise<Response> {
     await db.from('care_tasks').update({ owner: next.id, status: 'assigned', declined_by: declined, updated_at: new Date().toISOString() }).eq('id', task.id);
     await log(`${first} passed, asked ${next.name.split(' ')[0]}`, `${person.name} passed on "${task.title}" (${when}). Dans asked ${next.name}.`);
     await sendOnce(`wh:${id}:orig`, from, `No problem, ${first}. I'll ask someone else.`);
-    if (nextRoute) await sendAsk(`wh:${id}:new`, nextRoute.to, nextRoute.prefix + careQuestion('reassigned', next.name, task.title, at), answerLine, task.id, next.id);
-    if (prefs.passed && lead && leadRoute) await sendOnce(`wh:${id}:lead`, leadRoute.to, leadRoute.prefix + passedText(lead.name, person.name, task.title, at, next.name));
+    if (nextRoute) await sendAsk(`wh:${id}:new`, nextRoute.to, nextRoute.prefix + careQuestion('reassigned', next.name, task.title, at, patientName(circle)), answerLine, task.id, next.id);
+    if (prefs.passed && lead && leadRoute) await sendOnce(`wh:${id}:lead`, leadRoute.to, leadRoute.prefix + passedText(lead.name, person.name, task.title, at, next.name, patientName(circle)));
     return Response.json({ changed: true, task: task.id, asked: next.id });
   }
 
@@ -198,7 +204,7 @@ export async function handleLinqWebhook(request: Request): Promise<Response> {
   await log(`${first} passed`, `${person.name} passed on "${task.title}" (${when}).${next ? ` ${next.name} is free then.` : ' Nobody else is free then.'}`);
   await sendOnce(`wh:${id}:orig`, from, `No problem, ${first}. I'll let ${lead?.name.split(' ')[0] ?? 'the family'} know.`);
   if (lead && leadRoute && (next || prefs.nobody)) {
-    const text = leadRoute.prefix + leadText(lead.name, person.name, task.title, at, next?.name);
+    const text = leadRoute.prefix + leadText(lead.name, person.name, task.title, at, next?.name, patientName(circle));
     if (next) await sendAsk(`wh:${id}:lead`, leadRoute.to, text, answerLine, task.id, next.id, 'lead');
     else await sendAsk(`wh:${id}:lead`, leadRoute.to, text, answerLine, task.id, leadId, 'lead');
   }
