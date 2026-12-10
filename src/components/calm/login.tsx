@@ -11,7 +11,7 @@ export function Welcome() {
     <div className="c-join">
       <div className="c-join-top c-join-hero">
         <span className="c-eyebrow">Dans</span>
-        <h1 className="c-title c-title-big">Caring for someone is a lot. Share it.</h1>
+        <h1 className="c-title c-title-big text-balance">Your people are one text away.</h1>
         <p className="c-body">Set up the week once. The people who want to help each take a small piece.</p>
         {invited && <p className="c-soft" role="status">Use the link in the text you were sent. It opens your page, and you don't need to sign in.</p>}
       </div>
