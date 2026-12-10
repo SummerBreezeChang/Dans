@@ -7,7 +7,7 @@ import { NavIcon } from './parts';
 const places = [
   { to: '/', label: 'Home', icon: 'Home' },
   { to: '/visits', label: 'Visits', icon: 'Visits' },
-  { to: '/people', label: 'Circle', icon: 'Circle' },
+  { to: '/people', label: 'Team', icon: 'Circle' },
   { to: '/more', label: 'More', icon: 'Settings' },
 ] as const;
 

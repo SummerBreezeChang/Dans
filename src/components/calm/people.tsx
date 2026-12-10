@@ -34,7 +34,7 @@ export function People() {
   return (
     <>
       <header className="c-head">
-        <p className="c-eyebrow">{weekTitle(state.owner, state.patientName).replace('week', 'circle')}</p>
+        <p className="c-eyebrow">{weekTitle(state.owner, state.patientName).replace('week', 'care team')}</p>
         <h1 className="c-title">{numberWord(here)} {here === 1 ? 'person is' : 'people are'} sharing this week.{out.length ? ` ${numberWord(out.length)} ${out.length === 1 ? 'is' : 'are'} invited.` : ''}</h1>
       </header>
       <div className="c-lines c-line-end">
@@ -89,7 +89,7 @@ export function More() {
           </li>
         )}
         <li><Link to="/notifications" className="c-row c-row-tall"><span className="c-stack"><strong>Notifications</strong><small>What Dans texts you about</small></span></Link></li>
-        <li><Link to="/start" className="c-row c-row-tall"><span className="c-stack"><strong>Invite the circle</strong><small>Ask Maya first, then send links</small></span></Link></li>
+        <li><Link to="/start" className="c-row c-row-tall"><span className="c-stack"><strong>Invite the care team</strong><small>Ask Maya first, then send links</small></span></Link></li>
         <li className="c-row c-row-tall">
           <span className="c-stack"><strong>Start the week over</strong><small>Puts the demo week back as it began</small></span>
           <button type="button" className="c-btn c-btn-small" onClick={() => setAsking('reset')}>Reset</button>

@@ -102,7 +102,7 @@ describe('circles on one phone', () => {
     await handleLinqWebhook(incoming('3', typed('yes')));
     expect(taskNow('b-task-1')['status']).toBe('assigned');
     expect(taskNow('task-1')['status']).toBe('assigned');
-    expect(texts).toEqual([expect.stringContaining('more than one circle')]);
+    expect(texts).toEqual([expect.stringContaining('more than one care team')]);
   });
 
   it('labels a test text with the circle, and still reads an answer that quotes the label', () => {
@@ -168,7 +168,7 @@ describe('the story by text', () => {
     expect(texts[0]).toContain('Tue 10:00 AM, Ride to appointment');
     expect(texts[0]).not.toBe(undefined);
     expect(texts[0]).toContain('Ana (not answered)');
-    expect(texts[0]).toContain('In the circle: Dev (runs it), Ana, Tom');
+    expect(texts[0]).toContain('In the care team: Dev (runs it), Ana, Tom');
     expect(texts[0]).not.toContain('Henry');
   });
 
@@ -196,23 +196,23 @@ describe('the story by text', () => {
     for (const [id, n] of [['bdev', '+14155550111'], ['btom', phone], ['bana', '+14155550122'], ['henry', '+14155550133']]) tables['care_caregivers']!.find(p => p['id'] === id)!['phone'] = n;
     vi.stubEnv('SMS_SANDBOX_TO', '');
     await handleLinqWebhook(incoming('w4', from('TEAM Running 10 minutes late')));
-    expect(texts.filter(t => t === "Tom to Maya B's circle: Running 10 minutes late")).toHaveLength(2);
-    expect(texts).toContain('Sent to 2 people in the circle.');
+    expect(texts.filter(t => t === "Tom to Maya B's care team: Running 10 minutes late")).toHaveLength(2);
+    expect(texts).toContain('Sent to 2 people in the care team.');
     expect(texts).toHaveLength(3);
   });
 
   it('can be tried from one phone before helpers connect', async () => {
     tables['care_caregivers']!.find(p => p['id'] === 'bdev')!['phone'] = phone;
     await handleLinqWebhook(incoming('w5', from('team hello')));
-    expect(texts).toContain("[Maya B · Ana] Dev to Maya B's circle: hello");
-    expect(texts).toContain('Sent to 2 people in the circle.');
+    expect(texts).toContain("[Maya B · Ana] Dev to Maya B's care team: hello");
+    expect(texts).toContain('Sent to 2 people in the care team.');
   });
 
   it('sends TEAM to the circle Dans last asked about, not the first one', async () => {
     for (const id of ['summer', 'bdev']) tables['care_caregivers']!.find(p => p['id'] === id)!['phone'] = phone;
     tables['care_sms_log'] = [{ key: 'ask:m-b', recipient: `b-task-1|bana|${phone}` }];
     await handleLinqWebhook(incoming('w6', from('team hello')));
-    expect(texts).toContain("[Maya B · Ana] Dev to Maya B's circle: hello");
+    expect(texts).toContain("[Maya B · Ana] Dev to Maya B's care team: hello");
     expect(texts.some(t => t.includes('Maya A'))).toBe(false);
   });
 

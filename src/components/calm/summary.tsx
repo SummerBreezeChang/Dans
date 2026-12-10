@@ -56,7 +56,7 @@ export function Summary() {
       </section>
       {tasks.length > 0 && (
         <section className="c-lines">
-          <div className="c-day-head"><span>By person</span><Link to="/people" className="c-link">Open the circle</Link></div>
+          <div className="c-day-head"><span>By person</span><Link to="/people" className="c-link">Open the care team</Link></div>
           {people.map(id => {
             const mine = tasks.filter(t => t.owner === id);
             const y = mine.filter(t => t.status !== 'assigned').length;

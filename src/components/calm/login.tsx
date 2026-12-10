@@ -16,7 +16,7 @@ export function Welcome() {
         {invited && <p className="c-soft" role="status">Use the link in the text you were sent. It opens your page, and you don't need to sign in.</p>}
       </div>
       <div className="c-join-end">
-        <Link to="/start" className="c-btn c-btn-main c-btn-full">Start a circle</Link>
+        <Link to="/start" className="c-btn c-btn-main c-btn-full">Build your care team</Link>
         <Link to="/login" className="c-btn c-btn-soft c-btn-full">Sign in</Link>
         <button type="button" className="c-link c-center" onClick={() => setInvited(true)}>I was invited to help</button>
       </div>
@@ -66,10 +66,10 @@ export function Login() {
     <div className="c-join">
       <div className="c-join-top c-join-hero">
         <h1 className="c-title c-title-big">We don't know this number.</h1>
-        <p className="c-body">Dans signs in people who belong to a circle. If you're setting this up for someone, start one.</p>
+        <p className="c-body">Dans signs in people who belong to a care team. If you're setting this up for someone, start one.</p>
       </div>
       <div className="c-join-end">
-        <Link to="/start" className="c-btn c-btn-main c-btn-full">Start a circle</Link>
+        <Link to="/start" className="c-btn c-btn-main c-btn-full">Build your care team</Link>
         <button type="button" className="c-link c-center" onClick={() => { setStep('phone'); setPhone(''); }}>Try another number</button>
       </div>
     </div>

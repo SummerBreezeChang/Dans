@@ -49,7 +49,7 @@ function Start() {
 
   useEffect(() => { getSetupOpen().then(setOpen).catch(() => setOpen(false)); }, []);
   if (open === null) return <div className="c-join" aria-busy="true" />;
-  if (!open) return <Message title="Not open yet" body="New circles can't be started right now." />;
+  if (!open) return <Message title="Not open yet" body="New care teams can't be started right now." />;
 
   const names = helpers.map(h => h.trim()).filter(Boolean);
   const finish = async () => {
@@ -57,14 +57,14 @@ function Start() {
     try {
       const r = await startCircle({ data: { code: code.trim(), patient: patient.trim(), lead: lead.trim(), helpers: names } });
       if (r.ok) await navigate({ to: '/new', search: { c: r.circle, k: r.key }, replace: true });
-      else setProblem(r.reason === 'code' ? 'That code is not right.' : r.reason === 'full' ? 'No more circles can be added.' : "That didn't save. Try again.");
+      else setProblem(r.reason === 'code' ? 'That code is not right.' : r.reason === 'full' ? 'No more care teams can be added.' : "That didn't save. Try again.");
     } catch { setProblem('Check the names and try again. Use letters only.'); }
     setSaving(false);
   };
 
   const screens = [
     { title: 'Who are you caring for?', body: 'Just a first name.', ready: !!patient.trim(), fields: <label className="c-field">Their first name<input value={patient} maxLength={20} onChange={e => setPatient(e.target.value)} /></label> },
-    { title: "What's your name?", body: "You're the one who runs this circle.", ready: !!lead.trim(), fields: <label className="c-field">Your first name<input value={lead} maxLength={20} onChange={e => setLead(e.target.value)} /></label> },
+    { title: "What's your name?", body: "You're the one who runs this care team.", ready: !!lead.trim(), fields: <label className="c-field">Your first name<input value={lead} maxLength={20} onChange={e => setLead(e.target.value)} /></label> },
     { title: 'Who wants to help?', body: 'One is enough to start.', ready: names.length > 0, fields: <>{helpers.map((h, i) => <label className="c-field" key={i}>Helper {i + 1}<input value={h} maxLength={20} onChange={e => setHelpers(helpers.map((x, j) => (j === i ? e.target.value : x)))} /></label>)}{helpers.length < 4 && <button type="button" className="c-link" onClick={() => setHelpers([...helpers, ''])}>Add another</button>}</> },
     { title: 'Your setup code', body: 'You got this from the person who runs Dans.', ready: !!code.trim(), fields: <label className="c-field">Code<input value={code} autoCapitalize="none" autoComplete="off" onChange={e => setCode(e.target.value)} /></label> },
   ];
@@ -84,7 +84,7 @@ function Start() {
         {problem && <p className="c-body text-pretty" role="alert">{problem}</p>}
       </div>
       <div className="c-join-end">
-        <button type="button" className="c-btn c-btn-main c-btn-full" disabled={!at.ready || saving} onClick={() => (last ? void finish() : setStep(step + 1))}>{saving ? 'Saving' : last ? 'Start the circle' : 'Continue'}</button>
+        <button type="button" className="c-btn c-btn-main c-btn-full" disabled={!at.ready || saving} onClick={() => (last ? void finish() : setStep(step + 1))}>{saving ? 'Saving' : last ? 'Build the team' : 'Continue'}</button>
       </div>
     </div>
   );
@@ -112,7 +112,7 @@ function CirclePage({ circle, keyed }: { circle: string; keyed: string }) {
   }, [pull]);
 
   if (view === undefined) return <div className="c-join" aria-busy="true" />;
-  if (view === null) return <Message title="This link doesn't work" body="Open the one you saved when you started the circle." />;
+  if (view === null) return <Message title="This link doesn't work" body="Open the one you saved when you built the care team." />;
   const { patient } = view;
   const send = async (id: string, text: string, path: string) => { const r = await share(text, path); if (r) setNote(n => ({ ...n, [id]: r })); };
 
@@ -141,7 +141,7 @@ function CirclePage({ circle, keyed }: { circle: string; keyed: string }) {
     <div className="c-join">
       <div className="c-join-top">
         <span className="c-eyebrow">Keep this page's link</span>
-        <h1 className="c-title c-title-big text-balance">{patient}'s circle</h1>
+        <h1 className="c-title c-title-big text-balance">{patient}'s care team</h1>
         {!view.lead.connected && view.lead.textDans && (
           <div className="c-fill c-fill-peach c-fill-stack">
             <strong>Get passes by text</strong>
@@ -162,7 +162,7 @@ function CirclePage({ circle, keyed }: { circle: string; keyed: string }) {
           <form className="c-stack" onSubmit={async e => { e.preventDefault(); setNameFailed(false); try { const r = await editCircleHelper({ data: { circle, key: keyed, person: editing.id, name: editing.name.trim() } }); if (r.ok) { setEditing(null); await pull(); return; } setNameFailed(true); } catch { setNameFailed(true); } }}>
             <label className="c-field">Their name<input value={editing.name} maxLength={20} onChange={e => setEditing({ ...editing, name: e.target.value })} /></label>
             <button type="submit" className="c-btn c-btn-soft c-btn-full" disabled={!editing.name.trim()}>Save name</button>
-            <button type="button" className="c-link" onClick={async () => { if (!editing.sure) { setEditing({ ...editing, sure: true }); return; } setNameFailed(false); try { const r = await editCircleHelper({ data: { circle, key: keyed, person: editing.id, name: null } }); if (r.ok) { setEditing(null); await pull(); return; } setNameFailed(true); } catch { setNameFailed(true); } }}>{editing.sure ? 'Tap again to remove them' : 'Remove from circle'}</button>
+            <button type="button" className="c-link" onClick={async () => { if (!editing.sure) { setEditing({ ...editing, sure: true }); return; } setNameFailed(false); try { const r = await editCircleHelper({ data: { circle, key: keyed, person: editing.id, name: null } }); if (r.ok) { setEditing(null); await pull(); return; } setNameFailed(true); } catch { setNameFailed(true); } }}>{editing.sure ? 'Tap again to remove them' : 'Remove from team'}</button>
             {nameFailed && <p className="c-body text-pretty" role="alert">That didn't save. Please try again.</p>}
           </form>
         )}
@@ -171,7 +171,7 @@ function CirclePage({ circle, keyed }: { circle: string; keyed: string }) {
           : (
             <form className="c-stack" onSubmit={async e => { e.preventDefault(); setNameFailed(false); try { const r = await addCircleHelper({ data: { circle, key: keyed, name: newName.trim() } }); if (r.ok) { setNewName(null); await pull(); return; } setNameFailed(true); } catch { setNameFailed(true); } }}>
               <label className="c-field">Their first name<input value={newName} maxLength={20} autoFocus onChange={e => setNewName(e.target.value)} /></label>
-              <button type="submit" className="c-btn c-btn-soft c-btn-full" disabled={!newName.trim()}>Add to {patient}'s circle</button>
+              <button type="submit" className="c-btn c-btn-soft c-btn-full" disabled={!newName.trim()}>Add to {patient}'s care team</button>
               {nameFailed && <p className="c-body text-pretty" role="alert">That didn't save. Use letters only, up to six helpers.</p>}
             </form>
           )}

@@ -23,7 +23,7 @@ export const escalateWellness = createServerFn({ method: 'POST' })
     const { keyToUuid } = await import('./linq.server');
     const eventKey = `wellness:${insight.id}:${now.toISOString().slice(0, 10)}`;
     const { error: activityError } = await db.from('care_activity').upsert({ id: keyToUuid(eventKey), title: 'Wellness check-in added', detail: 'A simulated wellness alert created a care coordination task.' }, { onConflict: 'id', ignoreDuplicates: true });
-    if (activityError) throw new Error('Could not save circle activity');
+    if (activityError) throw new Error('Could not save care team activity');
     const { data: settings } = await db.from('care_settings').select('live_sms').eq('id', 1).single();
     if (!settings?.live_sms) return { saved: true, sent: 0, failed: 0, mode: 'demo' as const };
     const serviceSecret = process.env['SEND_CARE_SMS_SECRET'];

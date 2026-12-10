@@ -65,7 +65,7 @@ export function weekText(patient: string, me: any, circle: { id: string; leadId:
   };
   const lines = shown.map(t => `${dayNames[t.day % 7]} ${t.time}, ${plain(t.title)}: ${who(t)}`);
   const head = own ? `${first(me.name)}, your week with ${patient}` : `${patient}'s week`;
-  const circleLine = own ? '' : `\n\nIn the circle: ${people.map(p => (p.id === circle.leadId ? `${first(p.name)} (runs it)` : first(p.name))).join(', ')}`;
+  const circleLine = own ? '' : `\n\nIn the care team: ${people.map(p => (p.id === circle.leadId ? `${first(p.name)} (runs it)` : first(p.name))).join(', ')}`;
   return `${head}\n\n${lines.length ? lines.join('\n') : 'Nothing is on the week yet.'}${circleLine}`;
 }
 
@@ -134,7 +134,7 @@ export async function circleText(from: string, text: string, eventId: string): P
       ? lead && (inCircle(cg as any[], circles.of(lead).id) as any[]).find(p => first(p.name).toLowerCase() === command.name)
       : (mine as any[]).find(p => p.id !== circles.of(p).leadId);
     if (!who || who.id === circles.of(who).leadId) {
-      await sendOnce(`wh:${eventId}:away-who`, from, lead ? 'Who is away? Text their name, like "Nancy is away".' : "I couldn't find that name in your circle.");
+      await sendOnce(`wh:${eventId}:away-who`, from, lead ? 'Who is away? Text their name, like "Nancy is away".' : "I couldn't find that name in your care team.");
       return 'away';
     }
     const circle = circles.of(who);
@@ -209,9 +209,9 @@ export async function circleText(from: string, text: string, eventId: string): P
       const route = routeText(p.phone, p.name, undefined, circles.label(circle));
       // While testing from one phone, people not yet connected arrive there with their name on the front.
       if (!route) continue;
-      if ((await sendOnce(`wh:${eventId}:team:${p.id}`, route.to, `${route.prefix}${first(me.name)} to ${patientName(circle)}'s circle: ${command.words}`))?.ok) sent++;
+      if ((await sendOnce(`wh:${eventId}:team:${p.id}`, route.to, `${route.prefix}${first(me.name)} to ${patientName(circle)}'s care team: ${command.words}`))?.ok) sent++;
     }
-    await sendOnce(`wh:${eventId}:team`, from, sent ? `Sent to ${sent} ${sent === 1 ? 'person' : 'people'} in the circle.` : 'Nobody else in the circle is connected yet.');
+    await sendOnce(`wh:${eventId}:team`, from, sent ? `Sent to ${sent} ${sent === 1 ? 'person' : 'people'} in the care team.` : 'Nobody else in the care team is connected yet.');
     return 'team';
   }
 

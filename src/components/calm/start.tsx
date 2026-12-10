@@ -109,7 +109,7 @@ export function Start() {
   return (
     <div className="c-join">
       <div className="c-join-top">
-        <span className="c-eyebrow">{state.owner === 'patient' ? 'Your circle' : `${state.patientName ?? 'Maya'} said yes`}</span>
+        <span className="c-eyebrow">{state.owner === 'patient' ? 'Your care team' : `${state.patientName ?? 'Maya'} said yes`}</span>
         <h1 className="c-title c-title-big">Who's helping?</h1>
         <p className="c-body">Each person gets their own link.</p>
         <ul className="c-people">
