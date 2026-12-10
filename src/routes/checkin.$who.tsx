@@ -10,9 +10,10 @@ export const Route = createFileRoute('/checkin/$who')({
   head: () => ({ meta: [
     { title: 'This week | Dans' },
     { name: 'description', content: 'Open to see what is needed.' },
-    { property: 'og:title', content: 'This week' },
-    { property: 'og:description', content: 'Open to see what is needed.' },
-    { name: 'twitter:card', content: 'summary' },
+    { property: 'og:title', content: 'Share your availability' },
+    { property: 'og:description', content: 'Same as last week, or new times?' },
+    { property: 'og:image', content: 'https://dans-support.vercel.app/card-checkin.png' },
+    { name: 'twitter:card', content: 'summary_large_image' },
   ] }),
   component: Page,
 });

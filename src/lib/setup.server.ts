@@ -84,13 +84,15 @@ export async function circleView(circle: string) {
   if (!r) return null;
   const lead = r.people.find(p => p.id === r.circle.leadId);
   const name = (id: string | null) => r.people.find(p => p.id === id)?.name ?? null;
+  const { freeThisWeek } = await import('./checkin.server');
+  const free = await freeThisWeek(r.db as never, r.people as never);
   return {
     patient: r.circle.patient,
     shared: r.titles.has(sharedTitle(r.circle.patient)),
     yesKey: sign(`yes:${circle}`),
     lead: { name: lead?.name ?? 'You', connected: !!lead?.phone, textDans: lead ? connectLink(lead.id, lead.name) : null },
     helpers: r.people.filter(p => p.id !== r.circle.leadId).map(p => ({ id: p.id as string, name: p.name as string, joined: p.availability.length > 0, connected: !!p.phone })),
-    people: r.people.map(p => ({ id: p.id as string, name: p.name as string, free: p.availability as string[] })),
+    people: r.people.map(p => ({ id: p.id as string, name: p.name as string, free: free.get(p.id) ?? [] })),
     needs: r.tasks.sort(byWhen).map(t => ({ id: t.id as string, title: t.title as string, day: t.day as number, slot: t.slot as Slot, time: t.time as string, who: name(t.owner), owner: (t.owner ?? null) as string | null, status: t.status as string })),
   };
 }

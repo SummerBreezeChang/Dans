@@ -15,7 +15,10 @@ export const getCareSync = createServerFn({ method: 'GET' }).handler(async () =>
     // Times change by text, so the screen reads them from here, not from this phone's copy.
     db.from('care_caregivers').select('id,availability').eq('circle', homeCircle),
   ]);
-  return { tasks: t.data ?? [], activity: a.data ?? [], liveSms: s.data?.live_sms ?? true, people: p.data ?? [] };
+  const { freeThisWeek } = await import('./checkin.server');
+  const free = await freeThisWeek(db as never, p.data ?? []);
+  const people = (p.data ?? []).map(x => ({ id: x.id, availability: free.get(x.id) ?? x.availability }));
+  return { tasks: t.data ?? [], activity: a.data ?? [], liveSms: s.data?.live_sms ?? true, people };
 });
 
 export const setLiveSms = createServerFn({ method: 'POST' })

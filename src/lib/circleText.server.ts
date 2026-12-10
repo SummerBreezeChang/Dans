@@ -11,13 +11,14 @@ const days = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const slots = ['Morning', 'Afternoon', 'Evening'] as const;
 
-export type CircleCommand = { kind: 'week' } | { kind: 'team'; words: string } | { kind: 'free' | 'busy'; days: number[]; slots: string[] };
+export type CircleCommand = { kind: 'week' } | { kind: 'checkin' } | { kind: 'team'; words: string } | { kind: 'free' | 'busy'; days: number[]; slots: string[] };
 
 export function readCommand(text: string): CircleCommand | null {
   const said = text.replace(/^\s*\[[^\]]*\]\s*/, '').trim();
   const team = /^team\b[\s:,-]*([\s\S]+)$/i.exec(said);
   if (team) return { kind: 'team', words: team[1]!.slice(0, 300) };
   const t = said.toLowerCase().replace(/[.!?]+$/, '');
+  if (/^(monday|check ?-?in)$/.test(t)) return { kind: 'checkin' };
   if (/^(week|this week|who'?s doing what|who is doing what)$/.test(t)) return { kind: 'week' };
   const m = /^(?:i'?m |i am )?(free|busy)\b(.*)$/.exec(t);
   if (!m) return null;
@@ -60,6 +61,9 @@ export async function circleText(from: string, text: string, eventId: string): P
   const command = readCommand(text);
   if (!command) return null;
   const { supabaseAdmin: db } = await import('@/integrations/supabase/client.server');
+  const { saveWeekAnswer, weekAnswers } = await import('./checkin.server');
+  const { weekStart } = await import('./checkin');
+  const { todayInWeek } = await import('./reminders.server');
   const [{ data: cg }, { data: asks }] = await Promise.all([
     db.from('care_caregivers').select('*'),
     db.from('care_sms_log').select('recipient').like('key', 'ask:%').like('recipient', `%|${from}`).order('created_at', { ascending: false }).limit(50),
@@ -91,6 +95,23 @@ export async function circleText(from: string, text: string, eventId: string): P
     return 'week';
   }
 
+  if (command.kind === 'checkin') {
+    const { peopleFromRows, sendCheckinTo } = await import('./checkin.server');
+    let who = (mine as any[]).find(p => p.id !== circles.of(p).leadId);
+    // The lead testing from the one test phone sees the text a helper without a phone would get.
+    if (!who && toE164(process.env['SMS_SANDBOX_TO']) === from) {
+      const circle = circles.of(mine[0] as any);
+      who = (inCircle(cg as any[], circle.id) as any[]).find(p => p.id !== circle.leadId && !p.phone);
+    }
+    if (!who) {
+      await sendOnce(`wh:${eventId}:checkin-none`, from, 'The Monday check-in is for helpers.');
+      return 'checkin';
+    }
+    const route = routeText(who.phone, who.name, undefined, circles.label(circles.of(who)));
+    await sendCheckinTo(db as never, from, peopleFromRows([who])[0]!, undefined, route && toE164(route.to) === from ? route.prefix : '', eventId);
+    return 'checkin';
+  }
+
   if (command.kind === 'team') {
     const me = mine[0] as any;
     const circle = circles.of(me);
@@ -111,6 +132,14 @@ export async function circleText(from: string, text: string, eventId: string): P
     const now = new Set<string>(me.availability ?? []);
     keys.forEach(k => (command.kind === 'free' ? now.add(k) : now.delete(k)));
     await db.from('care_caregivers').update({ availability: [...now].sort() }).eq('id', me.id);
+    // Someone who already changed this week's times means this week too.
+    const week = weekStart(todayInWeek().date);
+    const answer = (await weekAnswers(db as never, week)).get(me.id);
+    if (answer?.answer === 'changed' && answer.presets) {
+      const these = new Set<string>(answer.presets.availability);
+      keys.forEach(k => (command.kind === 'free' ? these.add(k) : these.delete(k)));
+      await saveWeekAnswer(db as never, { ...answer, presets: { ...answer.presets, availability: [...these].sort() } }, circles.of(me).id);
+    }
   }
   const named = `${command.days.map(d => dayNames[d]).join(', ')}${command.slots.length < 3 ? ` ${command.slots.join(' and ').toLowerCase()}` : ''}`;
   await sendOnce(`wh:${eventId}:times`, from, `Got it, ${first((mine[0] as any).name)}. You're ${command.kind} ${named}.`);

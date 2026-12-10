@@ -3,7 +3,7 @@ import { homeCircle, inCircle, loadCircles, patientName } from './circles';
 import { answerLine } from './careSync.functions';
 import { applyAnswers, changeText, checkinAnswerLine, checkinQuestion, checkinTitle, parseEntry, sentTitle, weekStart, type Presets, type WeekAnswer } from './checkin';
 import { matchWeek } from './weekPlan';
-import { routeText, sendAsk } from './linq.server';
+import { routeText, sendAsk, sendCard } from './linq.server';
 import { todayInWeek } from './reminders.server';
 import type { CareTask, Caregiver, Category, Help, Slot } from './assignmentEngine';
 
@@ -57,12 +57,29 @@ export async function sendCheckins(now = new Date()) {
       const route = routeText(p.contact, p.name, undefined, circles.label(circle));
       if (!route) continue;
       const r = await sendAsk(`checkin:${week}:${p.id}`, route.to, route.prefix + checkinQuestion(p.name, presetsOf(p)), checkinAnswerLine, week, p.id, 'checkin');
-      if (r.ok) inThis++;
+      if (r.ok) { inThis++; await sendCard(`checkin-card:${week}:${p.id}`, route.to, checkinLink(p.id)); }
     }
     if (inThis) await db.from('care_activity').insert({ title: sentTitle, detail: week, circle: circle.id });
     sent += inThis;
   }
   return { sent, week };
+}
+
+/** One person's check-in, sent to the phone that asked for it. For testing: nobody else is texted. */
+export async function sendCheckinTo(db: Db, to: string, person: Caregiver, label: string | undefined, prefix: string, key: string) {
+  const week = thisWeek(new Date());
+  const r = await sendAsk(`checkin-test:${key}`, to, prefix + checkinQuestion(person.name, presetsOf(person)), checkinAnswerLine, week, person.id, 'checkin');
+  if (r.ok) await sendCard(`checkin-test-card:${key}`, to, checkinLink(person.id));
+  return r.ok;
+}
+
+/** Everyone's free times as they stand this week: a new answer to the check-in wins over their usual week. */
+export async function freeThisWeek(db: Db, rows: { id: string; availability: string[] }[], now = new Date()) {
+  const answers = await weekAnswers(db, thisWeek(now));
+  return new Map(rows.map(p => {
+    const a = answers.get(p.id);
+    return [p.id, a?.answer === 'none' ? [] : a?.answer === 'changed' && a.presets ? a.presets.availability : p.availability];
+  }));
 }
 
 /**

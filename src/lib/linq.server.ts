@@ -116,6 +116,19 @@ export async function sendAsk(key: string, to: string, question: string, typedAn
   return { ok: true };
 }
 
+/** A link on its own, which iMessage draws as a card with the page's picture. At most once per key. */
+export async function sendCard(key: string, to: string, url: string) {
+  const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+  const from = toE164(process.env['LINQ_FROM_NUMBER']);
+  const recipient = toE164(to);
+  if (!from || !recipient) return { ok: false };
+  const { error } = await supabaseAdmin.from('care_sms_log').insert({ key, recipient });
+  if (error) return { ok: false, duplicate: true };
+  const sent = await post('/chats', { from, to: [recipient], message: { parts: [{ type: 'link', value: url }], idempotency_key: keyToUuid(key) } });
+  await supabaseAdmin.from('care_sms_log').update({ ok: sent.ok }).eq('key', key);
+  return { ok: sent.ok };
+}
+
 /** The reactions on a message right now, from people other than us. null if Linq cannot be reached. */
 export async function currentReactions(messageId: string): Promise<string[] | null> {
   const apiToken = process.env['LINQ_API_TOKEN'];
