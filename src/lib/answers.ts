@@ -11,7 +11,7 @@ const CANNOT = /(not free|can'?t make it|cannot make it|can ?not make it|somethi
 
 /** A typed reply. Returns null when it is neither a yes nor a pass, so a person can read it instead. */
 export function readReply(text: string): Answer | null {
-  const t = text.replace(/[’‘]/g, "'").replace(/^\s*\[to \w+\]\s*/i, '').trim().toLowerCase();
+  const t = text.replace(/[’‘]/g, "'").replace(/^\s*\[[^\]]*\]\s*/, '').trim().toLowerCase();
   if (!t) return null;
   if (t.startsWith('\u{1F44E}') || PASS.test(t) || CANNOT.test(t)) return 'pass';
   if (t.startsWith('\u{1F44D}') || YES.test(t)) return 'yes';

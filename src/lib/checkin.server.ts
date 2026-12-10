@@ -1,4 +1,5 @@
-import { careQuestion, smsKey, leadId } from './careSync.functions';
+import { careQuestion, smsKey } from './careSync.functions';
+import { homeCircle, inCircle, loadCircles } from './circles';
 import { answerLine } from './careSync.functions';
 import { applyAnswers, changeText, checkinAnswerLine, checkinQuestion, checkinTitle, parseEntry, sentTitle, weekStart, type Presets, type WeekAnswer } from './checkin';
 import { matchWeek } from './weekPlan';
@@ -30,13 +31,13 @@ export async function weekAnswers(db: Db, week: string) {
   return out;
 }
 
-export async function saveWeekAnswer(db: Db, a: WeekAnswer) {
-  const { error } = await db.from('care_activity').insert({ title: checkinTitle, detail: JSON.stringify(a) });
+export async function saveWeekAnswer(db: Db, a: WeekAnswer, circle = homeCircle) {
+  const { error } = await db.from('care_activity').insert({ title: checkinTitle, detail: JSON.stringify(a), circle });
   return !error;
 }
 
-export async function checkinWentOut(db: Db, week: string) {
-  const { data } = await db.from('care_activity').select('id').eq('title', sentTitle).eq('detail', week).limit(1);
+export async function checkinWentOut(db: Db, week: string, circle = homeCircle) {
+  const { data } = await db.from('care_activity').select('id').eq('title', sentTitle).eq('detail', week).eq('circle', circle).limit(1);
   return !!data?.length;
 }
 
@@ -48,51 +49,62 @@ export async function sendCheckins(now = new Date()) {
   const week = thisWeek(now);
   const [{ data: settings }, { data: cg }] = await Promise.all([db.from('care_settings').select('live_sms').eq('id', 1).maybeSingle(), db.from('care_caregivers').select('*')]);
   if (!settings?.live_sms) return { sent: 0, week, reason: 'texting is off' };
+  const circles = await loadCircles(db);
   let sent = 0;
-  for (const p of peopleFromRows(cg).filter(x => x.id !== leadId)) {
-    const route = routeText(p.contact, p.name);
-    if (!route) continue;
-    const r = await sendAsk(`checkin:${week}:${p.id}`, route.to, route.prefix + checkinQuestion(p.name, presetsOf(p)), checkinAnswerLine, week, p.id, 'checkin');
-    if (r.ok) sent++;
+  for (const circle of circles.all) {
+    let inThis = 0;
+    for (const p of peopleFromRows(inCircle(cg, circle.id)).filter(x => x.id !== circle.leadId)) {
+      const route = routeText(p.contact, p.name, undefined, circles.label(circle));
+      if (!route) continue;
+      const r = await sendAsk(`checkin:${week}:${p.id}`, route.to, route.prefix + checkinQuestion(p.name, presetsOf(p)), checkinAnswerLine, week, p.id, 'checkin');
+      if (r.ok) inThis++;
+    }
+    if (inThis) await db.from('care_activity').insert({ title: sentTitle, detail: week, circle: circle.id });
+    sent += inThis;
   }
-  if (sent) await db.from('care_activity').insert({ title: sentTitle, detail: week });
   return { sent, week };
 }
 
 /**
- * Matches the whole week from the database. If a check-in went out this week, only people who answered are used,
+ * Matches the whole week from the database, one circle at a time. If a check-in went out this week, only people who answered are used,
  * with this week's answers. Otherwise everyone's usual week is used. Tasks that already have someone are left alone.
  */
-export async function matchThisWeek(now = new Date()) {
+export async function matchThisWeek(now = new Date(), only?: string) {
   const { supabaseAdmin: db } = await import('@/integrations/supabase/client.server');
   const week = thisWeek(now);
-  const [{ data: settings }, { data: cg }, { data: rows }, answers, askedFor] = await Promise.all([
+  const [{ data: settings }, { data: cg }, { data: rows }, answers] = await Promise.all([
     db.from('care_settings').select('live_sms').eq('id', 1).maybeSingle(),
     db.from('care_caregivers').select('*'),
     db.from('care_tasks').select('*'),
     weekAnswers(db, week),
-    checkinWentOut(db, week),
   ]);
-  const people = applyAnswers(peopleFromRows(cg), answers, askedFor);
-  const tasks = tasksFromRows(rows);
-  const matched = matchWeek(tasks, people);
-  const assigned = matched.filter(t => t.owner && !tasks.find(o => o.id === t.id)?.owner);
+  const circles = await loadCircles(db);
   const stamp = new Date().toISOString();
-  for (const t of assigned) await db.from('care_tasks').update({ owner: t.owner ?? null, status: 'assigned', updated_at: stamp }).eq('id', t.id);
-  const open = matched.filter(t => t.published && !t.owner && t.status !== 'done').length;
-  if (assigned.length || open) await db.from('care_activity').insert({ title: 'Dans matched the week', detail: `${assigned.length} asked${open ? `, ${open} still need someone` : ''}.` });
-  let texted = 0;
-  if (settings?.live_sms) {
+  const all: { id: string; owner: string }[] = [];
+  let open = 0, texted = 0, usedAnswers = false;
+  for (const circle of circles.all.filter(c => !only || c.id === only)) {
+    const askedFor = await checkinWentOut(db, week, circle.id);
+    usedAnswers ||= askedFor;
+    const people = applyAnswers(peopleFromRows(inCircle(cg, circle.id)), answers, askedFor);
+    const tasks = tasksFromRows(inCircle(rows, circle.id));
+    const matched = matchWeek(tasks, people, circle.leadId);
+    const assigned = matched.filter(t => t.owner && !tasks.find(o => o.id === t.id)?.owner);
+    for (const t of assigned) await db.from('care_tasks').update({ owner: t.owner ?? null, status: 'assigned', updated_at: stamp }).eq('id', t.id);
+    const left = matched.filter(t => t.published && !t.owner && t.status !== 'done').length;
+    if (assigned.length || left) await db.from('care_activity').insert({ title: 'Dans matched the week', detail: `${assigned.length} asked${left ? `, ${left} still need someone` : ''}.`, circle: circle.id });
+    all.push(...assigned.map(t => ({ id: t.id, owner: t.owner! })));
+    open += left;
+    if (!settings?.live_sms) continue;
     for (const t of assigned) {
       const person = (cg ?? []).find((c: any) => c.id === t.owner);
-      const route = person ? routeText(person.phone, person.name) : null;
+      const route = person ? routeText(person.phone, person.name, undefined, circles.label(circle)) : null;
       if (!person || !route) continue;
       const at = { day: t.day, time: t.time };
       const r = await sendAsk(smsKey(t.id, person.id, 'assigned', at), route.to, route.prefix + careQuestion('assigned', person.name, t.title, at), answerLine, t.id, person.id);
       if (r.ok) texted++;
     }
   }
-  return { week, assigned: assigned.map(t => ({ id: t.id, owner: t.owner! })), open, texted, usedAnswers: askedFor };
+  return { week, assigned: all, open, texted, usedAnswers };
 }
 
 export { changeText };
@@ -108,7 +120,9 @@ export async function runWeeklyCycle(now = new Date()) {
   if (weekday === 1) return { step: 'check-in', ...(await sendCheckins(now)) };
   if (weekday === 2) {
     const { supabaseAdmin: db } = await import('@/integrations/supabase/client.server');
-    if (await checkinWentOut(db, weekStart(date))) return { step: 'match', ...(await matchThisWeek(now)) };
+    const circles = await loadCircles(db);
+    const went = await Promise.all(circles.all.map(c => checkinWentOut(db, weekStart(date), c.id)));
+    if (went.some(Boolean)) return { step: 'match', ...(await matchThisWeek(now)) };
   }
   return { step: 'none today' };
 }

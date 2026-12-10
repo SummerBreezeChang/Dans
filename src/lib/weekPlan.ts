@@ -49,9 +49,9 @@ export function nextOpen(tasks: CareTask[]) {
 const load = (id: string, tasks: CareTask[]) => tasks.filter(t => t.owner === id && t.status !== 'done' && t.published).length;
 
 /** People who do this kind of help and are free then. The lead is never included. */
-export function fits(task: CareTask, tasks: CareTask[], people: Caregiver[]) {
+export function fits(task: CareTask, tasks: CareTask[], people: Caregiver[], lead = leadId) {
   return people
-    .filter(p => p.id !== leadId && canAssign(p, task, tasks))
+    .filter(p => p.id !== lead && canAssign(p, task, tasks))
     .sort((a, b) => load(a.id, tasks) - load(b.id, tasks));
 }
 
@@ -60,11 +60,11 @@ export function fits(task: CareTask, tasks: CareTask[], people: Caregiver[]) {
  * so the hard ones are not left for last. Each pick is the free person with the lightest load.
  * The lead is never picked. A task nobody can take stays open for her.
  */
-export function matchWeek(tasks: CareTask[], people: Caregiver[]): CareTask[] {
+export function matchWeek(tasks: CareTask[], people: Caregiver[], lead = leadId): CareTask[] {
   const out = tasks.map(t => ({ ...t }));
   const open = () => out.filter(t => t.published && !t.owner && t.status !== 'done');
   for (;;) {
-    const options = open().map(task => ({ task, who: fits(task, out, people) })).filter(o => o.who.length);
+    const options = open().map(task => ({ task, who: fits(task, out, people, lead) })).filter(o => o.who.length);
     if (!options.length) break;
     options.sort((a, b) => a.who.length - b.who.length || byTime(a.task, b.task));
     const { task, who } = options[0]!;

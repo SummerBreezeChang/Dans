@@ -14,20 +14,44 @@ export type Database = {
   }
   public: {
     Tables: {
+      care_circles: {
+        Row: {
+          created_at: string
+          id: string
+          lead_id: string
+          patient: string
+        }
+        Insert: {
+          created_at?: string
+          id: string
+          lead_id: string
+          patient: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          lead_id?: string
+          patient?: string
+        }
+        Relationships: []
+      }
       care_activity: {
         Row: {
+          circle: string
           created_at: string
           detail: string
           id: string
           title: string
         }
         Insert: {
+          circle?: string
           created_at?: string
           detail: string
           id?: string
           title: string
         }
         Update: {
+          circle?: string
           created_at?: string
           detail?: string
           id?: string
@@ -37,6 +61,7 @@ export type Database = {
       }
       care_caregivers: {
         Row: {
+          circle: string
           availability: string[]
           cap: number
           helps: string[] | null
@@ -45,6 +70,7 @@ export type Database = {
           phone: string | null
         }
         Insert: {
+          circle?: string
           availability?: string[]
           cap?: number
           helps?: string[] | null
@@ -53,6 +79,7 @@ export type Database = {
           phone?: string | null
         }
         Update: {
+          circle?: string
           availability?: string[]
           cap?: number
           helps?: string[] | null
@@ -100,6 +127,7 @@ export type Database = {
       }
       care_tasks: {
         Row: {
+          circle: string
           category: string
           day: number
           declined_by: string[]
@@ -113,6 +141,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          circle?: string
           category?: string
           day: number
           declined_by?: string[]
@@ -126,6 +155,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          circle?: string
           category?: string
           day?: number
           declined_by?: string[]

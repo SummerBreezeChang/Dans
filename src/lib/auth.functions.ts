@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { checkCode, codeFor, homeFor, maxSends, maxTries, roleFor, windowOf } from './auth';
 import { leadId } from './careSync.functions';
+import { homeCircle } from './circles';
 
 // Sign in by text. Only people who already have a phone number saved in the circle can sign in.
 
@@ -11,7 +12,8 @@ async function findPerson(db: { from: (t: string) => any }, raw: string) {
   const { toE164 } = await import('./linq.server');
   const want = toE164(raw);
   if (!want) return null;
-  const { data } = await db.from('care_caregivers').select('id,name,phone');
+  // Sign in opens the screens, and the screens are the home circle's.
+  const { data } = await db.from('care_caregivers').select('id,name,phone').eq('circle', homeCircle);
   const p = (data ?? []).find((x: { phone: string | null }) => toE164(x.phone) === want);
   return p ? { id: String(p.id), phone: want } : null;
 }

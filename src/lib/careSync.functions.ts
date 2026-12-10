@@ -1,5 +1,6 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
+import { homeCircle } from './circles';
 
 const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -8,8 +9,8 @@ export const getCareSync = createServerFn({ method: 'GET' }).handler(async () =>
     await guard('owner');
   const { supabaseAdmin: db } = await import('@/integrations/supabase/client.server');
   const [t, a, s] = await Promise.all([
-    db.from('care_tasks').select('id,title,day,slot,time,published,owner,status,declined_by,updated_at'),
-    db.from('care_activity').select('id,title,detail,created_at').order('created_at', { ascending: false }).limit(20),
+    db.from('care_tasks').select('id,title,day,slot,time,published,owner,status,declined_by,updated_at').eq('circle', homeCircle),
+    db.from('care_activity').select('id,title,detail,created_at').eq('circle', homeCircle).order('created_at', { ascending: false }).limit(20),
     db.from('care_settings').select('live_sms').eq('id', 1).maybeSingle(),
   ]);
   return { tasks: t.data ?? [], activity: a.data ?? [], liveSms: s.data?.live_sms ?? true };
@@ -56,6 +57,9 @@ export function careText(event: 'assigned' | 'reassigned' | 'moved', name: strin
 
 /** Who leads the circle. Passes come to her before anyone else is asked. */
 export const leadId = 'summer';
+
+/** A typed yes that could belong to more than one circle. Dans asks instead of guessing. */
+export const whichCircleText = 'I have questions from more than one circle. Thumbs up the one you mean, or reply to that message.';
 
 /** What the lead hears when a helper passes: who passed, and who Dans would ask next. */
 export function leadText(lead: string, passed: string, title: string, when: When, next: string | undefined) {
@@ -104,8 +108,8 @@ export const syncAssignments = createServerFn({ method: 'POST' })
     const { sendAsk, routeText } = await import('./linq.server');
     const [{ data: settings }, { data: people }, { data: tasks }] = await Promise.all([
       db.from('care_settings').select('live_sms').eq('id', 1).maybeSingle(),
-      db.from('care_caregivers').select('id,name,phone'),
-      db.from('care_tasks').select('id,title,day,time'),
+      db.from('care_caregivers').select('id,name,phone').eq('circle', homeCircle),
+      db.from('care_tasks').select('id,title,day,time').eq('circle', homeCircle),
     ]);
     let sent = 0;
     for (const c of data.changes) {

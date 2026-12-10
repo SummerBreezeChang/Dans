@@ -1,4 +1,5 @@
-import { answerLine, careQuestion, leadId, leadText, passedText, whenText } from './careSync.functions';
+import { answerLine, careQuestion, leadText, passedText, whenText, whichCircleText } from './careSync.functions';
+import { inCircle, loadCircles } from './circles';
 import { loadPrefs } from './notify.functions';
 import { changeText } from './checkin';
 import { checkinLink, saveWeekAnswer } from './checkin.server';
@@ -64,8 +65,9 @@ export async function handleLinqWebhook(request: Request): Promise<Response> {
 
   const { supabaseAdmin: db } = await import('@/integrations/supabase/client.server');
   const [{ data: cg }, { data: rows }] = await Promise.all([db.from('care_caregivers').select('*'), db.from('care_tasks').select('*')]);
-  const people: Caregiver[] = (cg ?? []).map(c => ({ id: c.id, name: c.name, initials: '', role: 'Secondary Caregiver', visibility: 'Task-only', cap: c.cap, availability: c.availability, ...(c.phone ? { contact: c.phone } : {}), ...(c.helps ? { helps: c.helps as Help[] } : {}) }));
-  const tasks: CareTask[] = (rows ?? []).map(t => ({ id: t.id, title: t.title, category: t.category as Category, day: t.day, slot: t.slot as Slot, time: t.time, duration: 0, owner: t.owner ?? undefined, status: t.status as CareTask['status'], approved: true, published: t.published, notes: '', declinedBy: t.declined_by }));
+  const circles = await loadCircles(db);
+  const everyone: Caregiver[] = (cg ?? []).map(c => ({ id: c.id, name: c.name, initials: '', role: 'Secondary Caregiver', visibility: 'Task-only', cap: c.cap, availability: c.availability, ...(c.phone ? { contact: c.phone } : {}), ...(c.helps ? { helps: c.helps as Help[] } : {}) }));
+  const everyTask: CareTask[] = (rows ?? []).map(t => ({ id: t.id, title: t.title, category: t.category as Category, day: t.day, slot: t.slot as Slot, time: t.time, duration: 0, owner: t.owner ?? undefined, status: t.status as CareTask['status'], approved: true, published: t.published, notes: '', declinedBy: t.declined_by }));
 
   // Which ask is this an answer to? A tap or a thumb points at its message. A typed reply answers the latest ask sent to that phone.
   const byMessage = messageId ? (await db.from('care_sms_log').select('recipient').eq('key', `ask:${messageId}`).limit(1)).data : null;
@@ -74,17 +76,35 @@ export async function handleLinqWebhook(request: Request): Promise<Response> {
     ? { data: byMessage }
     : await db.from('care_sms_log').select('recipient').like('key', 'ask:%').like('recipient', `%|${from}`).order('created_at', { ascending: false }).limit(1);
   const ref = asked?.[0] ? parseAskRef(asked[0].recipient) : null;
-  let person = ref ? people.find(p => p.id === ref.personId) : undefined;
-  let task = ref ? tasks.find(t => t.id === ref.taskId) : undefined;
-  if (!ref && typed && !messageId) {
-    person = people.find(p => toE164(p.contact) === from);
-    task = person ? upcomingTask(person.id, tasks) : undefined;
+  // A typed word with nothing to point at, from a phone that holds more than one circle, could mean either.
+  if (typed && !messageId && answer && circles.all.length > 1) {
+    const since = new Date(Date.now() - 86_400_000).toISOString();
+    const { data: recent } = await db.from('care_sms_log').select('recipient').like('key', 'ask:%').like('recipient', `%|${from}`).gte('created_at', since);
+    const open = new Set((recent ?? []).map(r => parseAskRef(r.recipient)?.personId).filter(Boolean).map(p => circles.of(cg?.find(c => c.id === p)).id));
+    if (open.size > 1) {
+      await sendOnce(`wh:${id}:which`, from, whichCircleText);
+      return Response.json({ ignored: true, unclear: true });
+    }
   }
+  let person = ref ? everyone.find(p => p.id === ref.personId) : undefined;
+  let task = ref ? everyTask.find(t => t.id === ref.taskId) : undefined;
+  if (!ref && typed && !messageId) {
+    person = everyone.find(p => toE164(p.contact) === from);
+    task = person ? upcomingTask(person.id, everyTask) : undefined;
+  }
+  // From here on, only the circle this person belongs to.
+  const circle = circles.of(cg?.find(c => c.id === person?.id));
+  const people = everyone.filter(p => inCircle(cg, circle.id).some(c => c.id === p.id));
+  const tasks = everyTask.filter(t => inCircle(rows, circle.id).some(r => r.id === t.id));
+  const leadId = circle.leadId;
+  const label = circles.label(circle);
+  const reach = (p: Caregiver) => routeText(p.contact, p.name, undefined, label);
+  const log = (title: string, detail: string) => db.from('care_activity').insert({ title, detail, circle: circle.id });
   // The Monday check-in. Yes keeps last week's answers for this week. Change sends the page.
   if (ref?.kind === 'checkin' && person) {
     const name = person.name.split(' ')[0] ?? person.name;
     if (answer === 'yes') {
-      await saveWeekAnswer(db, { person: person.id, week: ref.taskId, answer: 'same' });
+      await saveWeekAnswer(db, { person: person.id, week: ref.taskId, answer: 'same' }, circle.id);
       await sendOnce(`wh:${id}:checkin`, from, `Thank you, ${name}. Same as last week.`);
       return Response.json({ checkin: 'same' });
     }
@@ -104,7 +124,7 @@ export async function handleLinqWebhook(request: Request): Promise<Response> {
     const who = person.name.split(' ')[0];
     if (!task || !answer) {
       if (task && !isReaction) {
-        await db.from('care_activity').insert({ title: 'Reply about an open task', detail: `Summer ${note} about "${task.title}". Dans did not change anything.` });
+        await log('Reply about an open task', `${lead?.name.split(' ')[0] ?? 'The lead'} ${note} about "${task.title}". Dans did not change anything.`);
         await recordAnswer(db, { personId: leadId, taskId: task.id, answer: 'other', via, note });
       }
       return Response.json({ ignored: true });
@@ -117,13 +137,13 @@ export async function handleLinqWebhook(request: Request): Promise<Response> {
     }
     if (person.id === leadId) {
       await db.from('care_tasks').update({ owner: person.id, status: 'accepted', updated_at: new Date().toISOString() }).eq('id', task.id);
-      await db.from('care_activity').insert({ title: `${who} took it`, detail: `${person.name} took "${task.title}" (${whenText({ day: task.day, time: task.time })}) because nobody else was free.` });
+      await log(`${who} took it`, `${person.name} took "${task.title}" (${whenText({ day: task.day, time: task.time })}) because nobody else was free.`);
       await sendOnce(`wh:${id}:leadtook`, from, `Thank you, ${who}. It's yours.`);
       return Response.json({ changed: true, task: task.id, to: person.id });
     }
     await db.from('care_tasks').update({ owner: person.id, status: 'assigned', updated_at: new Date().toISOString() }).eq('id', task.id);
-    await db.from('care_activity').insert({ title: `Asked ${who}`, detail: `Summer said yes. Dans asked ${person.name} about "${task.title}" (${whenText({ day: task.day, time: task.time })}).` });
-    const route = routeText(person.contact, person.name);
+    await log(`Asked ${who}`, `${lead?.name.split(' ')[0] ?? 'The lead'} said yes. Dans asked ${person.name} about "${task.title}" (${whenText({ day: task.day, time: task.time })}).`);
+    const route = reach(person);
     if (route) await sendAsk(`wh:${id}:new`, route.to, route.prefix + careQuestion('reassigned', person.name, task.title, { day: task.day, time: task.time }), answerLine, task.id, person.id);
     await sendOnce(`wh:${id}:leadyes`, from, `Done. I asked ${who}.`);
     return Response.json({ changed: true, task: task.id, to: person.id });
@@ -133,7 +153,7 @@ export async function handleLinqWebhook(request: Request): Promise<Response> {
   if (!answer) {
     // Not a yes or a pass (a question, another reaction, a choice they added). Leave it for the lead to read.
     if (!isReaction) {
-      await db.from('care_activity').insert({ title: `${first} replied by text`, detail: `${person.name} ${note}${task ? ` about "${task.title}"` : ''}. Dans did not change anything.` });
+      await log(`${first} replied by text`, `${person.name} ${note}${task ? ` about "${task.title}"` : ''}. Dans did not change anything.`);
       await recordAnswer(db, { personId: person.id, taskId: task?.id, answer: 'other', via, note });
     }
     return Response.json({ ignored: true, noted: true });
@@ -151,7 +171,7 @@ export async function handleLinqWebhook(request: Request): Promise<Response> {
     const already = task.status === 'accepted';
     if (!already) {
       await db.from('care_tasks').update({ status: 'accepted', updated_at: new Date().toISOString() }).eq('id', task.id);
-      await db.from('care_activity').insert({ title: `${first} said yes`, detail: `${person.name} took "${task.title}" (${when}).` });
+      await log(`${first} said yes`, `${person.name} took "${task.title}" (${when}).`);
     }
     await sendOnce(`wh:${id}:yes`, from, already ? `Thank you, ${first}.` : `Thank you, ${first}. It's yours.`);
     return Response.json({ changed: !already, task: task.id, status: 'accepted' });
@@ -159,15 +179,15 @@ export async function handleLinqWebhook(request: Request): Promise<Response> {
 
   // A pass. Dans finds the next free person (never the lead). By default it asks them straight away.
   // With "Check with me first" on, the task opens and the lead is asked before anyone else is.
-  const prefs = await loadPrefs(db);
+  const prefs = await loadPrefs(db, circle.id);
   const next = pickReplacement(task, person.id, people.filter(p => p.id !== leadId), tasks);
   const declined = [...(task.declinedBy ?? []), person.id];
-  const leadRoute = lead ? routeText(lead.contact, lead.name) : null;
-  const nextRoute = next ? routeText(next.contact, next.name) : null;
+  const leadRoute = lead ? reach(lead) : null;
+  const nextRoute = next ? reach(next) : null;
 
   if (prefs.pass === 'auto' && next) {
     await db.from('care_tasks').update({ owner: next.id, status: 'assigned', declined_by: declined, updated_at: new Date().toISOString() }).eq('id', task.id);
-    await db.from('care_activity').insert({ title: `${first} passed, asked ${next.name.split(' ')[0]}`, detail: `${person.name} passed on "${task.title}" (${when}). Dans asked ${next.name}.` });
+    await log(`${first} passed, asked ${next.name.split(' ')[0]}`, `${person.name} passed on "${task.title}" (${when}). Dans asked ${next.name}.`);
     await sendOnce(`wh:${id}:orig`, from, `No problem, ${first}. I'll ask someone else.`);
     if (nextRoute) await sendAsk(`wh:${id}:new`, nextRoute.to, nextRoute.prefix + careQuestion('reassigned', next.name, task.title, at), answerLine, task.id, next.id);
     if (prefs.passed && lead && leadRoute) await sendOnce(`wh:${id}:lead`, leadRoute.to, leadRoute.prefix + passedText(lead.name, person.name, task.title, at, next.name));
@@ -175,7 +195,7 @@ export async function handleLinqWebhook(request: Request): Promise<Response> {
   }
 
   await db.from('care_tasks').update({ owner: null, status: 'unclaimed', declined_by: declined, updated_at: new Date().toISOString() }).eq('id', task.id);
-  await db.from('care_activity').insert({ title: `${first} passed`, detail: `${person.name} passed on "${task.title}" (${when}).${next ? ` ${next.name} is free then.` : ' Nobody else is free then.'}` });
+  await log(`${first} passed`, `${person.name} passed on "${task.title}" (${when}).${next ? ` ${next.name} is free then.` : ' Nobody else is free then.'}`);
   await sendOnce(`wh:${id}:orig`, from, `No problem, ${first}. I'll let ${lead?.name.split(' ')[0] ?? 'the family'} know.`);
   if (lead && leadRoute && (next || prefs.nobody)) {
     const text = leadRoute.prefix + leadText(lead.name, person.name, task.title, at, next?.name);
