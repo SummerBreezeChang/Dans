@@ -3,7 +3,7 @@
 
 import { answerLine, careQuestion, whenText } from './careSync.functions';
 import { inCircle, patientName, type Circle } from './circles';
-import { freeThisWeek, peopleFromRows, tasksFromRows } from './checkin.server';
+import { askable, freeThisWeek, peopleFromRows, tasksFromRows } from './checkin.server';
 import { loadPrefs } from './notify.functions';
 import { readRequest, requestCategory, requestTitle } from './requests';
 import { fits } from './weekPlan';
@@ -22,7 +22,8 @@ async function load(db: Db, circle: Circle) {
   const mine = inCircle(cg as any[], circle.id) as any[];
   const free = await freeThisWeek(db, mine);
   const people = peopleFromRows(mine).map(p => ({ ...p, availability: free.get(p.id) ?? [] }));
-  return { people, tasks: tasksFromRows(inCircle(rows as any[], circle.id)), live: !!settings?.live_sms };
+  const open = await askable(db, circle.id, mine);
+  return { people, askable: open, tasks: tasksFromRows(inCircle(rows as any[], circle.id)), live: !!settings?.live_sms };
 }
 
 async function askPerson(circle: Circle, who: Caregiver, task: CareTask, key: string, live: boolean) {
@@ -40,14 +41,15 @@ async function tellLead(people: Caregiver[], circle: Circle, key: string, text: 
 
 /** Someone is away this week. Their jobs move to whoever is free, and the lead hears it in one text. */
 export async function releaseWeek(db: Db, circle: Circle, personId: string) {
-  const { people, tasks, live } = await load(db, circle);
+  const { people, askable: helpers, tasks, live } = await load(db, circle);
   const away = people.find(p => p.id === personId);
   if (!away || personId === circle.leadId) return { moved: 0, open: 0 };
   const theirs = tasks.filter(t => t.owner === personId && t.status !== 'done' && t.published);
   if (!theirs.length) return { moved: 0, open: 0 };
   // With "check with me first" on, nobody else is asked until the lead says so.
   const auto = (await loadPrefs(db as never, circle.id)).pass === 'auto';
-  const others = people.filter(p => p.id !== personId);
+  const others = helpers.filter(p => p.id !== personId);
+  const asks = new Map<string, [Caregiver, CareTask]>();
   const lines: string[] = [];
   let moved = 0, open = 0;
   for (const task of theirs) {
@@ -59,9 +61,10 @@ export async function releaseWeek(db: Db, circle: Circle, personId: string) {
     if (next) {
       task.owner = next.id; task.status = 'assigned'; moved++;
       lines.push(`${task.title} (${when}): asked ${first(next.name)}`);
-      await askPerson(circle, next, task, `away:${task.id}:${next.id}:${Date.now()}`, live);
+      if (!asks.has(next.id)) asks.set(next.id, [next, task]);
     } else { open++; lines.push(`${task.title} (${when}): needs someone`); }
   }
+  for (const [who, task] of asks.values()) await askPerson(circle, who, task, `away:${task.id}:${who.id}:${Date.now()}`, live);
   await db.from('care_activity').insert({ title: `${first(away.name)} is away this week`, detail: lines.join('. '), circle: circle.id });
   await tellLead(people, circle, `away-lead:${personId}:${Date.now()}`, `${first(away.name)} is away this week.\n\n${lines.join('\n')}`, live);
   return { moved, open };
@@ -69,7 +72,7 @@ export async function releaseWeek(db: Db, circle: Circle, personId: string) {
 
 /** The lead said yes to a request: it joins the week and the best free person is asked. */
 export async function addRequest(db: Db, circle: Circle, text: string) {
-  const { people, tasks, live } = await load(db, circle);
+  const { askable: people, tasks, live } = await load(db, circle);
   const g = readRequest(text);
   const hour = /PM/.test(g.time) ? (Number.parseInt(g.time) % 12) + 12 : Number.parseInt(g.time) % 12;
   const slot: Slot = hour < 12 ? 'Morning' : hour < 17 ? 'Afternoon' : 'Evening';

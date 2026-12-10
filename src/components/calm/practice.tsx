@@ -10,7 +10,7 @@ const saved = 'dans-practice-v1';
 const quick: Record<'maya' | 'summer' | 'helper', string[]> = {
   maya: ['same', 'change', 'no help', 'I need dinner Thursday'],
   summer: ['add', 'skip', 'week', 'Nancy is away'],
-  helper: ['yes', 'no', "I'm away this week", 'week'],
+  helper: ['yes', 'yes 2', 'no', "I'm away this week", 'week'],
 };
 const stateWord: Record<string, string> = { open: 'Needs someone', asked: 'Asked', yes: 'Said yes', skipped: 'Skipped' };
 const stateTone: Record<string, string> = { open: 'bg-[var(--peach)]', asked: 'bg-[var(--peach-soft)]', yes: 'bg-[var(--mint)]', skipped: 'bg-[var(--canvas)]' };

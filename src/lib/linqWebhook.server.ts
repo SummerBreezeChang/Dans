@@ -1,8 +1,9 @@
-import { answerLine, careQuestion, leadText, passedText, whenText, whichCircleText } from './careSync.functions';
+import { answerLine, askPhrase, careQuestion, leadText, passedText, whenText, whichCircleText } from './careSync.functions';
 import { inCircle, loadCircles, patientName } from './circles';
+import { readNumbers } from './jobList';
 import { loadPrefs } from './notify.functions';
 import { changeText } from './checkin';
-import { checkinLink, saveWeekAnswer } from './checkin.server';
+import { askable, checkinLink, saveWeekAnswer } from './checkin.server';
 import { recordAnswer, viaFor } from './answers.server';
 import { readChoice, readReply, readThumb, type Answer } from './answers';
 import { createHmac, timingSafeEqual } from 'node:crypto';
@@ -59,11 +60,11 @@ export async function handleLinqWebhook(request: Request): Promise<Response> {
 }
 
 /** Everything that happens once a message is known to be genuine. The practice screen starts here. */
-export async function handlePayload(payload: any, id: string): Promise<Response> {
+export async function handlePayload(payload: any, id: string, only?: { taskId: string; personId: string }): Promise<Response> {
   const { from, messageId, answer, note, reaction } = await readEvent(payload);
   if (!from) return Response.json({ ignored: true });
   // Someone connecting their phone from the setup page. They text first, so their number is never typed in.
-  if (payload.event_type === 'message.received') {
+  if (!only && payload.event_type === 'message.received') {
     const { connectPhone } = await import('./setup.server');
     const connected = await connectPhone(from, note, id);
     if (connected) return Response.json({ connected });
@@ -74,7 +75,7 @@ export async function handlePayload(payload: any, id: string): Promise<Response>
     if (handled) return Response.json({ command: handled });
   }
   // A thumb that was changed to another thumb: only the one on the message now counts.
-  if (reaction !== undefined && messageId) {
+  if (!only && reaction !== undefined && messageId) {
     const now = await currentReactions(messageId);
     if (now && !now.includes(reaction)) return Response.json({ ignored: true, replaced: true });
   }
@@ -91,9 +92,9 @@ export async function handlePayload(payload: any, id: string): Promise<Response>
   const { data: asked } = byMessage?.length || !typed
     ? { data: byMessage }
     : await db.from('care_sms_log').select('recipient').like('key', 'ask:%').like('recipient', `%|${from}`).order('created_at', { ascending: false }).limit(1);
-  const ref = asked?.[0] ? parseAskRef(asked[0].recipient) : null;
+  const ref = only ? { ...only, to: from, kind: 'helper' as const } : asked?.[0] ? parseAskRef(asked[0].recipient) : null;
   // A typed word with nothing to point at, from a phone that holds more than one circle, could mean either.
-  if (typed && !messageId && answer && circles.all.length > 1) {
+  if (!only && typed && !messageId && answer && circles.all.length > 1) {
     const since = new Date(Date.now() - 86_400_000).toISOString();
     const { data: recent } = await db.from('care_sms_log').select('recipient').like('key', 'ask:%').like('recipient', `%|${from}`).gte('created_at', since);
     const open = new Set((recent ?? []).map(r => parseAskRef(r.recipient)?.personId).filter(Boolean).map(p => circles.of(cg?.find(c => c.id === p)).id));
@@ -134,6 +135,38 @@ export async function handlePayload(payload: any, id: string): Promise<Response>
   const lead = people.find(p => p.id === leadId);
   const isReaction = payload.event_type === 'reaction.added' || payload.event_type === 'poll.reaction.added';
   const via = viaFor(payload.event_type);
+
+  // An answer to a numbered list: all of it, or the numbers given. Each job is then handled on its own.
+  const ids = ref?.kind === 'helper' ? ref.taskId.split(',') : [];
+  const said = typed ? String((payload.data?.parts ?? []).map((p: any) => p?.value ?? '').join(' ')) : '';
+  const numbers = !only && ids.length ? readNumbers(said) : [];
+  if (!only && answer && (ids.length > 1 || numbers.length)) {
+    const name = person.name.split(' ')[0] ?? person.name;
+    const wrong = numbers.filter(n => n < 1 || n > ids.length);
+    if (wrong.length) {
+      await sendOnce(`wh:${id}:range`, from, `There's no ${wrong[0]} on your list. It goes from 1 to ${ids.length}.`);
+      return Response.json({ changed: false });
+    }
+    const theirs = (t: CareTask | undefined) => !!t && t.owner === person!.id && t.status !== 'done';
+    const picked = (numbers.length ? numbers.map(n => ids[n - 1]!) : ids)
+      .map(i => tasks.find(t => t.id === i))
+      .filter((t): t is CareTask => theirs(t) && (numbers.length > 0 || t!.status === 'assigned'));
+    if (!picked.length) {
+      await sendOnce(`wh:${id}:none`, from, `Thanks, ${name}. You have nothing waiting on you right now.`);
+      return Response.json({ changed: false });
+    }
+    for (const t of picked) await handlePayload(payload, `${id}:${t.id}`, { taskId: t.id, personId: person.id });
+    const waiting = ids.flatMap((i, n) => {
+      const t = tasks.find(x => x.id === i);
+      return theirs(t) && t!.status === 'assigned' && !picked.includes(t!) ? [n + 1] : [];
+    });
+    const one = picked.length === 1 ? `${askPhrase(picked[0]!.title, patientName(circle))}, ${whenText({ day: picked[0]!.day, time: picked[0]!.time })}` : '';
+    const done = answer === 'yes'
+      ? `Thank you, ${name}. ${one ? `Yours: ${one}.` : `All ${picked.length} are yours.`}`
+      : `No problem, ${name}. ${one ? `I've taken this off you: ${one}.` : `I've taken those ${picked.length} off you.`}`;
+    await sendOnce(`wh:${id}:list`, from, `${done}${waiting.length ? ` Still waiting on ${waiting.join(' and ')}.` : ''}`);
+    return Response.json({ changed: true, tasks: picked.map(t => t.id) });
+  }
 
   // The lead answering Dans's suggestion: "Nancy is free then. Ask Nancy?"
   if (ref?.kind === 'lead') {
@@ -189,14 +222,15 @@ export async function handlePayload(payload: any, id: string): Promise<Response>
       await db.from('care_tasks').update({ status: 'accepted', updated_at: new Date().toISOString() }).eq('id', task.id);
       await log(`${first} said yes`, `${person.name} took "${task.title}" (${when}).`);
     }
-    await sendOnce(`wh:${id}:yes`, from, already ? `Thank you, ${first}.` : `Thank you, ${first}. It's yours.`);
+    if (!only) await sendOnce(`wh:${id}:yes`, from, already ? `Thank you, ${first}.` : `Thank you, ${first}. It's yours.`);
     return Response.json({ changed: !already, task: task.id, status: 'accepted' });
   }
 
   // A pass. Dans finds the next free person (never the lead). By default it asks them straight away.
   // With "Check with me first" on, the task opens and the lead is asked before anyone else is.
   const prefs = await loadPrefs(db, circle.id);
-  const next = pickReplacement(task, person.id, people.filter(p => p.id !== leadId), tasks);
+  const open = await askable(db, circle.id, inCircle(cg, circle.id));
+  const next = pickReplacement(task, person.id, open.filter(p => p.id !== leadId), tasks);
   const declined = [...(task.declinedBy ?? []), person.id];
   const leadRoute = lead ? reach(lead) : null;
   const nextRoute = next ? reach(next) : null;
@@ -204,7 +238,7 @@ export async function handlePayload(payload: any, id: string): Promise<Response>
   if (prefs.pass === 'auto' && next) {
     await db.from('care_tasks').update({ owner: next.id, status: 'assigned', declined_by: declined, updated_at: new Date().toISOString() }).eq('id', task.id);
     await log(`${first} passed, asked ${next.name.split(' ')[0]}`, `${person.name} passed on "${task.title}" (${when}). Dans asked ${next.name}.`);
-    await sendOnce(`wh:${id}:orig`, from, `No problem, ${first}. I'll ask someone else.`);
+    if (!only) await sendOnce(`wh:${id}:orig`, from, `No problem, ${first}. I'll ask someone else.`);
     if (nextRoute) await sendAsk(`wh:${id}:new`, nextRoute.to, nextRoute.prefix + careQuestion('reassigned', next.name, task.title, at, patientName(circle)), answerLine, task.id, next.id);
     if (prefs.passed && lead && leadRoute) await sendOnce(`wh:${id}:lead`, leadRoute.to, leadRoute.prefix + passedText(lead.name, person.name, task.title, at, next.name, patientName(circle)));
     return Response.json({ changed: true, task: task.id, asked: next.id });
@@ -212,7 +246,7 @@ export async function handlePayload(payload: any, id: string): Promise<Response>
 
   await db.from('care_tasks').update({ owner: null, status: 'unclaimed', declined_by: declined, updated_at: new Date().toISOString() }).eq('id', task.id);
   await log(`${first} passed`, `${person.name} passed on "${task.title}" (${when}).${next ? ` ${next.name} is free then.` : ' Nobody else is free then.'}`);
-  await sendOnce(`wh:${id}:orig`, from, `No problem, ${first}. I'll let ${lead?.name.split(' ')[0] ?? 'the family'} know.`);
+  if (!only) await sendOnce(`wh:${id}:orig`, from, `No problem, ${first}. I'll let ${lead?.name.split(' ')[0] ?? 'the family'} know.`);
   if (lead && leadRoute && (next || prefs.nobody)) {
     const text = leadRoute.prefix + leadText(lead.name, person.name, task.title, at, next?.name, patientName(circle));
     if (next) await sendAsk(`wh:${id}:lead`, leadRoute.to, text, answerLine, task.id, next.id, 'lead');

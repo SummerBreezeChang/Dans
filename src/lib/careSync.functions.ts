@@ -119,16 +119,24 @@ export const syncAssignments = createServerFn({ method: 'POST' })
       db.from('care_tasks').select('id,title,day,time').eq('circle', homeCircle),
     ]);
     let sent = 0;
+    const asks: { c: (typeof data.changes)[number]; title: string; when: When }[] = [];
     for (const c of data.changes) {
       const task = tasks?.find(t => t.id === c.id);
       if (!task) continue;
       const when = { day: c.day ?? task.day, time: c.time ?? task.time };
       await db.from('care_tasks').update({ owner: c.owner, status: c.status, ...(c.day !== undefined ? { day: c.day } : {}), ...(c.slot ? { slot: c.slot } : {}), ...(c.time ? { time: c.time } : {}), updated_at: new Date().toISOString() }).eq('id', c.id);
+      asks.push({ c, title: task.title, when });
+    }
+    // Every change is saved first, so someone given several jobs gets them as one list.
+    const told = new Set<string>();
+    for (const { c, title, when } of asks) {
       const person = people?.find(p => p.id === c.owner);
       const route = person ? routeText(person.phone, person.name) : null;
       // Someone who has already said yes is not asked again.
       if (!settings?.live_sms || !person || !route || (c.status === 'accepted' && c.event !== 'moved')) continue;
-      const r = await sendAsk(smsKey(c.id, person.id, c.event, when), route.to, route.prefix + careQuestion(c.event, person.name, task.title, when), answerLine, c.id, person.id);
+      if (c.event !== 'moved' && told.has(person.id)) continue;
+      if (c.event !== 'moved') told.add(person.id);
+      const r = await sendAsk(smsKey(c.id, person.id, c.event, when), route.to, route.prefix + careQuestion(c.event, person.name, title, when), answerLine, c.id, person.id);
       if (r.ok) sent++;
     }
     return { sent };

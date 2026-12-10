@@ -51,3 +51,15 @@ describe('reading what Linq sends', () => {
     expect((await readEvent({ event_type: 'message.delivered', data: {} }, text)).from).toBeNull();
   });
 });
+
+describe('numbers in a reply', () => {
+  it('reads which jobs, and leaves ordinary sentences alone', async () => {
+    const { readNumbers } = await import('./jobList');
+    expect(readNumbers('yes 2')).toEqual([2]);
+    expect(readNumbers('Yes 1 and 3.')).toEqual([1, 3]);
+    expect(readNumbers('[To Henry] no #1, 2')).toEqual([1, 2]);
+    expect(readNumbers('yes')).toEqual([]);
+    expect(readNumbers("can't make it at 2:00")).toEqual([]);
+    expect(readNumbers('yes in 10 minutes')).toEqual([]);
+  });
+});
