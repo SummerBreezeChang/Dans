@@ -17,6 +17,11 @@ export const Route = createFileRoute('/new')({
   head: () => ({ meta: [
     { title: 'Start a circle | Dans' },
     { name: 'description', content: 'Open to see what is needed.' },
+    { property: 'og:title', content: 'Start a circle' },
+    { property: 'og:description', content: 'Open to see what is needed.' },
+    { property: 'og:image', content: 'https://dans-support.vercel.app/card-checkin-5.png' },
+    { property: 'og:type', content: 'website' },
+    { name: 'twitter:card', content: 'summary_large_image' },
     { name: 'robots', content: 'noindex' },
     { name: 'referrer', content: 'no-referrer' },
   ] }),
