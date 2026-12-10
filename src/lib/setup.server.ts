@@ -47,7 +47,7 @@ export async function connectPhone(from: string, text: string, eventId: string):
   if (error) return null;
   const circle = (await loadCircles(db)).of(person as any);
   const when = id === circle.leadId ? 'when something needs you' : `when ${circle.patient} needs something`;
-  await sendOnce(`wh:${eventId}:connected`, from, `Thanks, ${first(person.name)}. You're connected. I'll text you ${when}.`);
+  await sendOnce(`wh:${eventId}:connected`, from, `Thanks, ${first(person.name)}. You're connected. I'll text you ${when}. Text WEEK to see who's doing what, TEAM and your words to tell everyone, or FREE or BUSY with a day to change your times.`);
   return id;
 }
 
@@ -90,7 +90,7 @@ export async function circleView(circle: string) {
     yesKey: sign(`yes:${circle}`),
     lead: { name: lead?.name ?? 'You', connected: !!lead?.phone, textDans: lead ? connectLink(lead.id, lead.name) : null },
     helpers: r.people.filter(p => p.id !== r.circle.leadId).map(p => ({ id: p.id as string, name: p.name as string, joined: p.availability.length > 0, connected: !!p.phone })),
-    needs: r.tasks.sort((a, b) => a.day - b.day).map(t => ({ id: t.id as string, title: t.title as string, day: t.day as number, time: t.time as string, who: name(t.owner), status: t.status as string })),
+    needs: r.tasks.sort((a, b) => a.day - b.day).map(t => ({ id: t.id as string, title: t.title as string, day: t.day as number, time: t.time as string, who: name(t.owner), owner: (t.owner ?? null) as string | null, status: t.status as string })),
   };
 }
 
@@ -99,6 +99,30 @@ export async function shareWeek(circle: string) {
   if (!r) return { ok: false };
   if (r.titles.has(sharedTitle(r.circle.patient))) return { ok: true };
   const { error } = await r.db.from('care_activity').insert({ title: sharedTitle(r.circle.patient), detail: 'Said yes on the setup page.', circle });
+  return { ok: !error };
+}
+
+const maxPeople = 7;
+
+/** Someone who joins after the circle was made. */
+export async function addHelper(circle: string, name: string) {
+  const r = await rowsFor(circle);
+  if (!r || r.people.length >= maxPeople) return { ok: false };
+  const { error } = await r.db.from('care_caregivers').insert({ id: letters(14), name, phone: null, cap: 3, availability: [], circle });
+  return { ok: !error };
+}
+
+/** Changes a name, or takes someone out. Their jobs go back to needing someone. The lead stays. */
+export async function editHelper(circle: string, person: string, name: string | null) {
+  const r = await rowsFor(circle);
+  if (!r || person === r.circle.leadId || !r.people.some(p => p.id === person)) return { ok: false };
+  if (name) {
+    const { error } = await r.db.from('care_caregivers').update({ name }).eq('id', person).eq('circle', circle);
+    return { ok: !error };
+  }
+  const freed = await r.db.from('care_tasks').update({ owner: null, status: 'unclaimed' }).eq('owner', person).eq('circle', circle);
+  if (freed.error) return { ok: false };
+  const { error } = await r.db.from('care_caregivers').delete().eq('id', person).eq('circle', circle);
   return { ok: !error };
 }
 
