@@ -21,6 +21,9 @@ const planned = /-task-9\d{9}$/;
 const mark = (id: string) => String([...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 10000, 7)).padStart(4, '0');
 const kinds = ['there', 'sit', 'home', 'pickup', 'meal'];
 
+/** What the visit behind a job is called, for the lead only. Helpers never see it. */
+export const visitOfJob = (id: string, visits: SavedVisit[]) => (planned.test(id) ? visits.find(v => mark(v.id) === id.slice(-5, -1))?.what ?? null : null);
+
 /**
  * Writes this week's jobs from the plan and clears the ones left from earlier weeks.
  * Safe to run again and again: a job that is already there is left as it is. Returns the new ids.

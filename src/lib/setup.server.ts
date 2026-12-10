@@ -7,7 +7,7 @@ import { fits } from './weekPlan';
 import type { CareTask, Caregiver, Category, Help, Slot } from './assignmentEngine';
 import { needKinds, type NeedKind } from './setup';
 import { datesOf, type Visit } from './visits';
-import { fillWeek, visitsOf, visitTitle } from './visits.server';
+import { fillWeek, visitOfJob, visitsOf, visitTitle } from './visits.server';
 import { todayInWeek } from './reminders.server';
 import { thisMonday } from './dates';
 
@@ -88,12 +88,15 @@ export async function circleView(circle: string) {
   if (!r) return null;
   const lead = r.people.find(p => p.id === r.circle.leadId);
   const name = (id: string | null) => r.people.find(p => p.id === id)?.name ?? null;
-  const { freeThisWeek } = await import('./checkin.server');
+  const { askable, freeThisWeek } = await import('./checkin.server');
   const free = await freeThisWeek(r.db as never, r.people as never);
   const today = todayInWeek().date;
   const visits = (await visitsOf(r.db as never, circle)).map(v => ({ ...v, next: datesOf(v).find(d => d >= today) ?? null }));
+  const able = await askable(r.db as never, circle, r.people);
+  const jobs: CareTask[] = r.tasks.map(t => ({ id: t.id, title: t.title, category: t.category as Category, day: t.day, slot: t.slot as Slot, time: t.time, duration: 0, status: t.status, approved: true, published: t.published, notes: '', ...(t.owner ? { owner: t.owner } : {}), declinedBy: t.declined_by ?? [] }));
   return {
     visits,
+    leadId: r.circle.leadId,
     week: thisMonday(),
     patient: r.circle.patient,
     shared: r.titles.has(sharedTitle(r.circle.patient)),
@@ -101,7 +104,7 @@ export async function circleView(circle: string) {
     lead: { name: lead?.name ?? 'You', connected: !!lead?.phone, textDans: lead ? connectLink(lead.id, lead.name) : null },
     helpers: r.people.filter(p => p.id !== r.circle.leadId).map(p => ({ id: p.id as string, name: p.name as string, joined: p.availability.length > 0, connected: !!p.phone })),
     people: r.people.map(p => ({ id: p.id as string, name: p.name as string, free: free.get(p.id) ?? [] })),
-    needs: r.tasks.sort(byWhen).map(t => ({ id: t.id as string, title: t.title as string, day: t.day as number, slot: t.slot as Slot, time: t.time as string, who: name(t.owner), owner: (t.owner ?? null) as string | null, status: t.status as string })),
+    needs: r.tasks.sort(byWhen).map(t => ({ category: t.category as string, visit: visitOfJob(t.id, visits), options: t.owner ? [] : fits(jobs.find(j => j.id === t.id)!, jobs, able, r.circle.leadId).map(p => p.id), id: t.id as string, title: t.title as string, day: t.day as number, slot: t.slot as Slot, time: t.time as string, who: name(t.owner), owner: (t.owner ?? null) as string | null, status: t.status as string })),
   };
 }
 
