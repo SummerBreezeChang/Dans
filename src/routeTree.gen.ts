@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ChangeWeekRouteImport } from './routes/change-week'
 import { Route as CircleRouteImport } from './routes/circle'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MayaRouteImport } from './routes/maya'
@@ -32,6 +33,11 @@ import { Route as VisitsIdMoveRouteImport } from './routes/visits.$id.move'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChangeWeekRoute = ChangeWeekRouteImport.update({
+  id: '/change-week',
+  path: '/change-week',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CircleRoute = CircleRouteImport.update({
@@ -127,6 +133,7 @@ const VisitsIdMoveRoute = VisitsIdMoveRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/change-week': typeof ChangeWeekRoute
   '/circle': typeof CircleRoute
   '/login': typeof LoginRoute
   '/maya': typeof MayaRoute
@@ -148,6 +155,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/change-week': typeof ChangeWeekRoute
   '/circle': typeof CircleRoute
   '/login': typeof LoginRoute
   '/maya': typeof MayaRoute
@@ -170,6 +178,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/change-week': typeof ChangeWeekRoute
   '/circle': typeof CircleRoute
   '/login': typeof LoginRoute
   '/maya': typeof MayaRoute
@@ -193,6 +202,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/change-week'
     | '/circle'
     | '/login'
     | '/maya'
@@ -214,6 +224,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/change-week'
     | '/circle'
     | '/login'
     | '/maya'
@@ -235,6 +246,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/change-week'
     | '/circle'
     | '/login'
     | '/maya'
@@ -257,6 +269,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ChangeWeekRoute: typeof ChangeWeekRoute
   CircleRoute: typeof CircleRoute
   LoginRoute: typeof LoginRoute
   MayaRoute: typeof MayaRoute
@@ -284,6 +297,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/change-week': {
+      id: '/change-week'
+      path: '/change-week'
+      fullPath: '/change-week'
+      preLoaderRoute: typeof ChangeWeekRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/circle': {
@@ -417,6 +437,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ChangeWeekRoute: ChangeWeekRoute,
   CircleRoute: CircleRoute,
   LoginRoute: LoginRoute,
   MayaRoute: MayaRoute,

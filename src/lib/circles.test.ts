@@ -293,6 +293,27 @@ describe('the story by text', () => {
     expect(texts.at(-1)).toContain('Added "Bring Maya a meal"');
   });
 
+  it('takes a job off Maya’s week and tells whoever had it', async () => {
+    tables['care_settings'] = [{ id: 1, live_sms: true }];
+    const { restoreSkipped, saveMayaWeek } = await import('./maya.server');
+    const { supabaseAdmin: db } = await import('@/integrations/supabase/client.server');
+    const task = tables['care_tasks']!.find((t: any) => t.id === 'task-1') as any;
+    const saved = await saveMayaWeek(db as never, 'none');
+    expect(saved?.skipped).toContain('task-1');
+    expect(task.published).toBe(false);
+    expect(texts.some(t => t.includes('Henry, plans changed: no need to'))).toBe(true);
+    for (const a of tables['care_activity']!) (a as any).created_at = new Date().toISOString();
+    await restoreSkipped(db as never, new Date(Date.now() + 7 * 86400000));
+    expect(task.published).toBe(true);
+  });
+
+  it('reads Maya’s three answers', async () => {
+    const { readCommand } = await import('./circleText.server');
+    expect(readCommand('Same')).toEqual({ kind: 'mayaWeek', answer: 'same' });
+    expect(readCommand('no help this week')).toEqual({ kind: 'mayaWeek', answer: 'none' });
+    expect(readCommand('maya monday')).toEqual({ kind: 'mayaCheckin' });
+  });
+
   it('removing someone frees their jobs and leaves the lead', async () => {
     vi.stubEnv('SETUP_CODE', 'storycode');
     const { editHelper } = await import('./setup.server');

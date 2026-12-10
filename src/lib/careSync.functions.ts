@@ -18,7 +18,9 @@ export const getCareSync = createServerFn({ method: 'GET' }).handler(async () =>
   const { freeThisWeek } = await import('./checkin.server');
   const free = await freeThisWeek(db as never, p.data ?? []);
   const people = (p.data ?? []).map(x => ({ id: x.id, availability: free.get(x.id) ?? x.availability }));
-  return { tasks: t.data ?? [], activity: a.data ?? [], liveSms: s.data?.live_sms ?? true, people };
+  const { skippedThisWeek } = await import('./maya.server');
+  const skipped = await skippedThisWeek(db as never);
+  return { skipped, tasks: t.data ?? [], activity: a.data ?? [], liveSms: s.data?.live_sms ?? true, people };
 });
 
 export const setLiveSms = createServerFn({ method: 'POST' })
