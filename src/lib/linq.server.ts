@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { practice } from './practice/context.server';
 
 export function toE164(raw: string | undefined | null): string | null {
   if (!raw) return null;
@@ -29,6 +30,8 @@ export function keyToUuid(key: string) {
 }
 
 export async function sendLinq(to: string, message: string, idempotencyKey: string): Promise<{ ok: boolean; status?: number }> {
+  const sealed = practice();
+  if (sealed) { sealed.sent.push({ to, text: message }); return { ok: true }; }
   const apiToken = process.env['LINQ_API_TOKEN'];
   const from = toE164(process.env['LINQ_FROM_NUMBER']);
   const recipient = toE164(to);
@@ -59,6 +62,13 @@ export async function sendOnce(key: string, to: string, message: string) {
 const api = 'https://api.linqapp.com/api/partner/v3';
 
 async function post(path: string, body: unknown): Promise<{ ok: boolean; status?: number; json: any }> {
+  const sealed = practice();
+  if (sealed) {
+    const b = body as { to?: string[]; message?: { parts?: { type: string; value: string }[] } };
+    const part = b.message?.parts?.[0];
+    if (b.to?.[0] && part) sealed.sent.push(part.type === 'link' ? { to: b.to[0], link: part.value } : { to: b.to[0], text: part.value });
+    return { ok: true, json: { message_id: `practice-${sealed.sent.length}-${Math.random().toString(36).slice(2)}` } };
+  }
   const apiToken = process.env['LINQ_API_TOKEN'];
   if (!apiToken) return { ok: false, json: null };
   try {
@@ -71,6 +81,7 @@ async function post(path: string, body: unknown): Promise<{ ok: boolean; status?
 
 /** Reads one option's text from a poll, so a vote can be understood. */
 export async function pollOptionText(messageId: string, optionId: string): Promise<string | null> {
+  if (practice()) return null;
   const apiToken = process.env['LINQ_API_TOKEN'];
   if (!apiToken) return null;
   try {
@@ -99,7 +110,7 @@ export function parseAskRef(ref: string) {
  */
 export async function sendAsk(key: string, to: string, question: string, typedAnswers: string, taskId: string, personId: string, kind: AskKind = 'helper') {
   const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
-  const from = toE164(process.env['LINQ_FROM_NUMBER']);
+  const from = practice() ? '+14155550199' : toE164(process.env['LINQ_FROM_NUMBER']);
   const recipient = toE164(to);
   if (!from || !recipient) return { ok: false };
   const { error } = await supabaseAdmin.from('care_sms_log').insert({ key, recipient });
@@ -119,7 +130,7 @@ export async function sendAsk(key: string, to: string, question: string, typedAn
 /** A link on its own, which iMessage draws as a card with the page's picture. At most once per key. */
 export async function sendCard(key: string, to: string, url: string) {
   const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
-  const from = toE164(process.env['LINQ_FROM_NUMBER']);
+  const from = practice() ? '+14155550199' : toE164(process.env['LINQ_FROM_NUMBER']);
   const recipient = toE164(to);
   if (!from || !recipient) return { ok: false };
   const { error } = await supabaseAdmin.from('care_sms_log').insert({ key, recipient });
@@ -131,6 +142,7 @@ export async function sendCard(key: string, to: string, url: string) {
 
 /** The reactions on a message right now, from people other than us. null if Linq cannot be reached. */
 export async function currentReactions(messageId: string): Promise<string[] | null> {
+  if (practice()) return null;
   const apiToken = process.env['LINQ_API_TOKEN'];
   if (!apiToken) return null;
   try {

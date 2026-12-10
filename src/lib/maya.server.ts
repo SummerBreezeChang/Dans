@@ -7,6 +7,7 @@ import { homeCircle, inCircle, loadCircles } from './circles';
 import { sendCard, routeText, sendOnce } from './linq.server';
 import { todayInWeek } from './reminders.server';
 import { byWhen } from './circles';
+import { practice } from './practice/context.server';
 import { forMaya } from './week';
 
 const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday', 'Next Monday'];
@@ -98,7 +99,7 @@ export async function restoreSkipped(db: Db, now = new Date()) {
 /** The Monday text to Maya. With no phone of her own it goes to the test phone. */
 export async function sendMayaCheckin(db: Db, key: string, now = new Date()) {
   const week = thisWeek(now);
-  const route = routeText(null, 'Maya');
+  const route = routeText(practice()?.mayaPhone, 'Maya');
   if (!route) return false;
   const r = await sendOnce(`maya-checkin:${key}`, route.to, `${route.prefix}${mayaQuestion(week)}\n\n${mayaAnswerLine}`);
   if (!r.ok) return false;

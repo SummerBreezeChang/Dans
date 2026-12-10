@@ -18,6 +18,7 @@ import { Route as MoreRouteImport } from './routes/more'
 import { Route as NewRouteImport } from './routes/new'
 import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as PeopleRouteImport } from './routes/people'
+import { Route as PracticeRouteImport } from './routes/practice'
 import { Route as StartRouteImport } from './routes/start'
 import { Route as SummaryRouteImport } from './routes/summary'
 import { Route as WelcomeRouteImport } from './routes/welcome'
@@ -73,6 +74,11 @@ const NotificationsRoute = NotificationsRouteImport.update({
 const PeopleRoute = PeopleRouteImport.update({
   id: '/people',
   path: '/people',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PracticeRoute = PracticeRouteImport.update({
+  id: '/practice',
+  path: '/practice',
   getParentRoute: () => rootRouteImport,
 } as any)
 const StartRoute = StartRouteImport.update({
@@ -141,6 +147,7 @@ export interface FileRoutesByFullPath {
   '/new': typeof NewRoute
   '/notifications': typeof NotificationsRoute
   '/people': typeof PeopleRoute
+  '/practice': typeof PracticeRoute
   '/start': typeof StartRoute
   '/summary': typeof SummaryRoute
   '/welcome': typeof WelcomeRoute
@@ -163,6 +170,7 @@ export interface FileRoutesByTo {
   '/new': typeof NewRoute
   '/notifications': typeof NotificationsRoute
   '/people': typeof PeopleRoute
+  '/practice': typeof PracticeRoute
   '/start': typeof StartRoute
   '/summary': typeof SummaryRoute
   '/welcome': typeof WelcomeRoute
@@ -186,6 +194,7 @@ export interface FileRoutesById {
   '/new': typeof NewRoute
   '/notifications': typeof NotificationsRoute
   '/people': typeof PeopleRoute
+  '/practice': typeof PracticeRoute
   '/start': typeof StartRoute
   '/summary': typeof SummaryRoute
   '/welcome': typeof WelcomeRoute
@@ -210,6 +219,7 @@ export interface FileRouteTypes {
     | '/new'
     | '/notifications'
     | '/people'
+    | '/practice'
     | '/start'
     | '/summary'
     | '/welcome'
@@ -232,6 +242,7 @@ export interface FileRouteTypes {
     | '/new'
     | '/notifications'
     | '/people'
+    | '/practice'
     | '/start'
     | '/summary'
     | '/welcome'
@@ -254,6 +265,7 @@ export interface FileRouteTypes {
     | '/new'
     | '/notifications'
     | '/people'
+    | '/practice'
     | '/start'
     | '/summary'
     | '/welcome'
@@ -277,6 +289,7 @@ export interface RootRouteChildren {
   NewRoute: typeof NewRoute
   NotificationsRoute: typeof NotificationsRoute
   PeopleRoute: typeof PeopleRoute
+  PracticeRoute: typeof PracticeRoute
   StartRoute: typeof StartRoute
   SummaryRoute: typeof SummaryRoute
   WelcomeRoute: typeof WelcomeRoute
@@ -353,6 +366,13 @@ declare module '@tanstack/react-router' {
       path: '/people'
       fullPath: '/people'
       preLoaderRoute: typeof PeopleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/practice': {
+      id: '/practice'
+      path: '/practice'
+      fullPath: '/practice'
+      preLoaderRoute: typeof PracticeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/start': {
@@ -445,6 +465,7 @@ const rootRouteChildren: RootRouteChildren = {
   NewRoute: NewRoute,
   NotificationsRoute: NotificationsRoute,
   PeopleRoute: PeopleRoute,
+  PracticeRoute: PracticeRoute,
   StartRoute: StartRoute,
   SummaryRoute: SummaryRoute,
   WelcomeRoute: WelcomeRoute,

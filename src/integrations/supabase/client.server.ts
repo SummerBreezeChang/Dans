@@ -63,6 +63,9 @@ let _supabaseAdmin: ReturnType<typeof createSupabaseAdminClient> | undefined;
 // Top-level import is safe only in other .server.ts modules - route files and *.functions.ts ship to the client bundle.
 export const supabaseAdmin = new Proxy({} as ReturnType<typeof createSupabaseAdminClient>, {
   get(_, prop, receiver) {
+    // The practice screen swaps in an in-memory copy. See src/lib/practice.
+    const practiceDb = (globalThis as { __dansPracticeDb?: () => object | undefined }).__dansPracticeDb?.();
+    if (practiceDb) return Reflect.get(practiceDb, prop);
     if (!_supabaseAdmin) _supabaseAdmin = createSupabaseAdminClient();
     return Reflect.get(_supabaseAdmin, prop, receiver);
   },

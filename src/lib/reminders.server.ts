@@ -1,9 +1,12 @@
 import { answerLine, reminderText } from './careSync.functions';
 import { routeText, sendAsk } from './linq.server';
 import { loadCircles, patientName } from './circles';
+import { practice } from './practice/context.server';
 
 /** The week Dans knows starts Monday, Nov 16, 2026. Returns today's place in it (0 = Monday) and the hour, Pacific time. */
 export function todayInWeek(now = new Date()) {
+  // Practice always plays the sample week, so every date in its texts agrees.
+  if (practice()) now = new Date('2026-11-16T16:00:00Z');
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(now).map(p => [p.type, p.value]));
   const date = `${parts['year']}-${parts['month']}-${parts['day']}`;
   const day = Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse('2026-11-16T00:00:00Z')) / 86400000);

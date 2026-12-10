@@ -1,6 +1,7 @@
 import { addedTitle, declinedTitle, deriveRequests, noteTitle, resolutionDetail } from './requests';
 import { whenText } from './careSync.functions';
 import { byWhen, homeCircle, inCircle, loadCircles, patientName } from './circles';
+import { practice } from './practice/context.server';
 import { parseAskRef, routeText, sendCard, sendOnce, toE164 } from './linq.server';
 
 // Three things anyone in a circle can text at any time:
@@ -87,6 +88,9 @@ export async function circleText(from: string, text: string, eventId: string): P
     mine = (cg ?? []).filter((p: any) => asked.includes(p.id)).sort((a: any, b: any) => asked.indexOf(a.id) - asked.indexOf(b.id));
     if (command.kind !== 'week') mine = mine.slice(0, 1);
   }
+  // On the practice screen Maya has a phone. What Maya sends is handled for the lead.
+  const fromMaya = practice()?.mayaPhone === from;
+  if (fromMaya) mine = (cg ?? []).filter((p: any) => p.id === 'summer');
   if (!mine.length) return null;
   const circles = await loadCircles(db);
   // One phone can be in several circles. A TEAM message belongs to the one Dans last asked about on it.
@@ -169,7 +173,8 @@ export async function circleText(from: string, text: string, eventId: string): P
       await db.from('care_activity').insert({ title: noteTitle, detail: command.words, circle: circle.id });
       const { readRequest, requestTitle } = await import('./requests');
       const g = readRequest(command.words);
-      await sendOnce(`wh:${eventId}:maya`, from, `${first(lead.name)}, Maya asks: ${command.words}\n\nI'd add "${requestTitle[g.help]}", ${whenText({ day: g.day, time: g.time })}. Reply ADD or SKIP.`);
+      if (fromMaya) await sendOnce(`wh:${eventId}:maya-ack`, from, `Sent. ${first(lead.name)} will see it.`);
+      await sendOnce(`wh:${eventId}:maya`, fromMaya ? toE164(lead.phone) ?? from : from, `${first(lead.name)}, Maya asks: ${command.words}\n\nI'd add "${requestTitle[g.help]}", ${whenText({ day: g.day, time: g.time })}. Reply ADD or SKIP.`);
       return 'maya';
     }
     const { data: log } = await db.from('care_activity').select('id,title,detail,created_at').eq('circle', circle.id).order('created_at', { ascending: false }).limit(200);
