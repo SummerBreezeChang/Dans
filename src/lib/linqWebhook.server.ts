@@ -62,6 +62,11 @@ export async function handleLinqWebhook(request: Request): Promise<Response> {
     const { connectPhone } = await import('./setup.server');
     const connected = await connectPhone(from, note, id);
     if (connected) return Response.json({ connected });
+    // WEEK, FREE and BUSY work any time, outside of an ask.
+    const { circleText } = await import('./circleText.server');
+    const said = String((payload.data?.parts ?? payload.data?.message?.parts ?? []).filter((p: any) => p?.type === 'text').map((p: any) => p.value).join(' ') || payload.data?.text || '');
+    const handled = await circleText(from, said.slice(0, 200), id);
+    if (handled) return Response.json({ command: handled });
   }
   // A thumb that was changed to another thumb: only the one on the message now counts.
   if (reaction !== undefined && messageId) {

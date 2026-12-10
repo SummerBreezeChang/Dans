@@ -21,6 +21,20 @@ export const getCircle = createServerFn({ method: 'GET' })
     return s.allowed('lead', data.circle, data.key) ? s.circleView(data.circle) : null;
   });
 
+export const addCircleHelper = createServerFn({ method: 'POST' })
+  .inputValidator((d: unknown) => z.object({ circle, key, name }).parse(d))
+  .handler(async ({ data }) => {
+    const s = await import('./setup.server');
+    return s.allowed('lead', data.circle, data.key) ? s.addHelper(data.circle, data.name) : { ok: false };
+  });
+
+export const editCircleHelper = createServerFn({ method: 'POST' })
+  .inputValidator((d: unknown) => z.object({ circle, key, person: z.string().regex(/^[a-z]{2,20}$/), name: name.nullable() }).parse(d))
+  .handler(async ({ data }) => {
+    const s = await import('./setup.server');
+    return s.allowed('lead', data.circle, data.key) ? s.editHelper(data.circle, data.person, data.name) : { ok: false };
+  });
+
 export const getShareAsk = createServerFn({ method: 'GET' })
   .inputValidator((d: unknown) => z.object({ circle, key }).parse(d))
   .handler(async ({ data }) => {

@@ -11,10 +11,12 @@ let tables: Record<string, Row[]> = {};
 function query(table: string) {
   const filters: ((r: Row) => boolean)[] = [];
   let change: Row | null = null;
+  let remove = false;
   const rows = () => (tables[table] ??= []).filter(r => filters.every(f => f(r)));
   const done = () => {
     const found = rows();
     if (change) found.forEach(r => Object.assign(r, change));
+    if (remove) tables[table] = (tables[table] ?? []).filter(r => !found.includes(r));
     return { data: found, error: null };
   };
   const q: any = {
@@ -35,6 +37,7 @@ function query(table: string) {
       return Promise.resolve({ error: null });
     },
     upsert: (v: Row[]) => ((tables[table] ??= []).push(...v), Promise.resolve({ error: null })),
+    delete: () => ((remove = true), q),
     then: (ok: any, no: any) => Promise.resolve(done()).then(ok, no),
   };
   return q;
@@ -141,5 +144,71 @@ describe('a circle made on the setup page', () => {
     expect(texts.at(-1)).toContain('Jo, can you drive Rosa to an appointment Tue, Nov 17 at 10:00 AM?');
     expect((await circleView(made.circle))!.needs).toHaveLength(1);
     expect(tables['care_tasks']!.find(t => t['id'] === 'task-1')!['owner']).toBe('henry');
+  });
+});
+
+describe('the story by text', () => {
+  const from = (text: string) => ({ sender_handle: { handle: phone }, parts: [{ type: 'text', value: text }] });
+
+  it('reads a few words and nothing else', async () => {
+    const { readCommand } = await import('./circleText.server');
+    expect(readCommand('Week?')).toEqual({ kind: 'week' });
+    expect(readCommand("I'm free Tue morning")).toEqual({ kind: 'free', days: [1], slots: ['Morning'] });
+    expect(readCommand('busy thursday and fri')).toEqual({ kind: 'busy', days: [3, 4], slots: ['Morning', 'Afternoon', 'Evening'] });
+    expect(readCommand('free to chat?')).toBeNull();
+    expect(readCommand('yes')).toBeNull();
+  });
+
+  it('shows a new circle who is doing what, and never another circle', async () => {
+    tables['care_caregivers']!.find(p => p['id'] === 'btom')!['phone'] = phone;
+    await handleLinqWebhook(incoming('w1', from('week')));
+    expect(texts).toHaveLength(1);
+    expect(texts[0]).toContain("Maya B's week");
+    expect(texts[0]).toContain('Tue 10:00 AM, Ride to appointment');
+    expect(texts[0]).not.toBe(undefined);
+    expect(texts[0]).toContain('Ana (not answered)');
+    expect(texts[0]).toContain('In the circle: Dev (runs it), Ana, Tom');
+    expect(texts[0]).not.toContain('Henry');
+  });
+
+  it('shows a home circle helper only their own tasks, as promised', async () => {
+    tables['care_caregivers']!.find(p => p['id'] === 'summer')!['phone'] = '+14155550111';
+    tables['care_caregivers']!.find(p => p['id'] === 'henry')!['phone'] = phone;
+    tables['care_tasks']!.push({ ...tables['care_tasks']![0], id: 'task-2', owner: 'summer', title: 'Prepare oncology questions' });
+    await handleLinqWebhook(incoming('w2', from('week')));
+    expect(texts[0]).toContain('Henry, your week with Maya A');
+    expect(texts[0]).not.toContain('oncology');
+    expect(texts[0]).not.toContain('In the circle');
+  });
+
+  it('changes someone\'s times from one text', async () => {
+    const tom = tables['care_caregivers']!.find(p => p['id'] === 'btom')!;
+    tom['phone'] = phone;
+    await handleLinqWebhook(incoming('w3', from('busy tue')));
+    expect(tom['availability']).not.toContain('1-Morning');
+    expect(tom['availability']).toContain('2-Morning');
+    expect(texts[0]).toBe("Got it, Tom. You're busy Tue.");
+    expect(tables['care_tasks']!.every(t => t['status'] === 'assigned')).toBe(true);
+  });
+
+  it('passes a TEAM message to the same circle only', async () => {
+    for (const [id, n] of [['bdev', '+14155550111'], ['btom', phone], ['bana', '+14155550122'], ['henry', '+14155550133']]) tables['care_caregivers']!.find(p => p['id'] === id)!['phone'] = n;
+    vi.stubEnv('SMS_SANDBOX_TO', '');
+    await handleLinqWebhook(incoming('w4', from('TEAM Running 10 minutes late')));
+    expect(texts.filter(t => t === "Tom to Maya B's circle: Running 10 minutes late")).toHaveLength(2);
+    expect(texts).toContain('Sent to 2 people in the circle.');
+    expect(texts).toHaveLength(3);
+  });
+
+  it('removing someone frees their jobs and leaves the lead', async () => {
+    vi.stubEnv('SETUP_CODE', 'storycode');
+    const { editHelper } = await import('./setup.server');
+    expect((await editHelper('b', 'bdev', null)).ok).toBe(false);
+    expect((await editHelper('b', 'henry', null)).ok).toBe(false);
+    expect((await editHelper('b', 'btom', 'Thomas')).ok).toBe(true);
+    expect((await editHelper('b', 'bana', null)).ok).toBe(true);
+    expect(tables['care_caregivers']!.map(p => p['name'])).toEqual(['Summer', 'Henry', 'Dev', 'Thomas']);
+    expect(taskNow('b-task-1')).toMatchObject({ owner: null, status: 'unclaimed' });
+    expect(taskNow('task-1')['owner']).toBe('henry');
   });
 });

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { addCircleNeed, getCircle, getSetupOpen, getShareAsk, sayYes, startCircle } from '@/lib/setup.functions';
+import { addCircleHelper, addCircleNeed, editCircleHelper, getCircle, getSetupOpen, getShareAsk, sayYes, startCircle } from '@/lib/setup.functions';
 import { needKinds, type NeedKind } from '@/lib/setup';
 
 // Starting a new circle on a phone. Drawn in Paper, "9 · Three circles, plan to share". One question per screen.
@@ -94,6 +94,9 @@ function CirclePage({ circle, keyed }: { circle: string; keyed: string }) {
   const [view, setView] = useState<View | null | undefined>(undefined);
   const [note, setNote] = useState<Record<string, string>>({});
   const [adding, setAdding] = useState(false);
+  const [newName, setNewName] = useState<string | null>(null);
+  const [nameFailed, setNameFailed] = useState(false);
+  const [editing, setEditing] = useState<{ id: string; name: string; sure: boolean } | null>(null);
   const [said, setSaid] = useState('');
 
   const pull = useCallback(() => getCircle({ data: { circle, key: keyed } }).then(setView).catch(() => setView(v => v ?? null)), [circle, keyed]);
@@ -143,11 +146,29 @@ function CirclePage({ circle, keyed }: { circle: string; keyed: string }) {
           {view.helpers.map(h => (
             <li key={h.id} className={h.joined && h.connected ? 'c-person is-joined' : 'c-person'}>
               <span className="c-avatar" aria-hidden="true">{h.name.charAt(0)}</span>
-              <span className="c-stack c-grow"><strong>{h.name}</strong><small>{h.connected ? (h.joined ? 'Ready' : 'Connected') : h.joined ? 'Has not texted Dans' : 'Not joined'}</small></span>
+              <span className="c-stack c-grow"><strong>{h.name}</strong><small>{view.needs.filter(n => n.owner === h.id).map(n => `${dayNames[n.day]} ${n.title.toLowerCase()}`).join(', ') || (h.connected ? (h.joined ? 'Ready' : 'Connected') : h.joined ? 'Has not texted Dans' : 'Not joined')}</small></span>
+              <button type="button" className="c-link" aria-expanded={editing?.id === h.id} onClick={() => setEditing(editing?.id === h.id ? null : { id: h.id, name: h.name, sure: false })}>Edit</button>
               {!(h.joined && h.connected) && <button type="button" className="c-person-end c-pill-btn" onClick={() => void send(h.id, `${h.name}, I'd like your help with ${patient}'s care. Tell me what you can do:`, `/join/${h.id}`)}>{note[h.id] || 'Send link'}</button>}
             </li>
           ))}
         </ul>
+        {editing && (
+          <form className="c-stack" onSubmit={async e => { e.preventDefault(); setNameFailed(false); try { const r = await editCircleHelper({ data: { circle, key: keyed, person: editing.id, name: editing.name.trim() } }); if (r.ok) { setEditing(null); await pull(); return; } setNameFailed(true); } catch { setNameFailed(true); } }}>
+            <label className="c-field">Their name<input value={editing.name} maxLength={20} onChange={e => setEditing({ ...editing, name: e.target.value })} /></label>
+            <button type="submit" className="c-btn c-btn-soft c-btn-full" disabled={!editing.name.trim()}>Save name</button>
+            <button type="button" className="c-link" onClick={async () => { if (!editing.sure) { setEditing({ ...editing, sure: true }); return; } setNameFailed(false); try { const r = await editCircleHelper({ data: { circle, key: keyed, person: editing.id, name: null } }); if (r.ok) { setEditing(null); await pull(); return; } setNameFailed(true); } catch { setNameFailed(true); } }}>{editing.sure ? 'Tap again to remove them' : 'Remove from circle'}</button>
+            {nameFailed && <p className="c-body text-pretty" role="alert">That didn't save. Please try again.</p>}
+          </form>
+        )}
+        {newName === null
+          ? <button type="button" className="c-link" onClick={() => setNewName('')}>Add someone</button>
+          : (
+            <form className="c-stack" onSubmit={async e => { e.preventDefault(); setNameFailed(false); try { const r = await addCircleHelper({ data: { circle, key: keyed, name: newName.trim() } }); if (r.ok) { setNewName(null); await pull(); return; } setNameFailed(true); } catch { setNameFailed(true); } }}>
+              <label className="c-field">Their first name<input value={newName} maxLength={20} autoFocus onChange={e => setNewName(e.target.value)} /></label>
+              <button type="submit" className="c-btn c-btn-soft c-btn-full" disabled={!newName.trim()}>Add to {patient}'s circle</button>
+              {nameFailed && <p className="c-body text-pretty" role="alert">That didn't save. Use letters only, up to six helpers.</p>}
+            </form>
+          )}
         {view.needs.length > 0 && (
           <section className="c-day">
             <span className="c-eyebrow">Needed this week</span>
@@ -220,7 +241,7 @@ export function ShareAsk({ circle, keyed }: { circle: string; keyed: string }) {
       <div className="c-join-top c-join-hero">
         <span className="c-eyebrow">{ask.lead} asked</span>
         <h1 className="c-title c-title-big text-balance">Share your week?</h1>
-        <p className="c-body text-pretty">{ask.lead} wants to organize help for you, so you don't have to ask each person.</p>
+        <p className="c-body text-pretty">{ask.lead} wants to organize help for you, so you don't have to ask each person. Your helpers will be able to see who is doing what.</p>
       </div>
       <div className="c-join-end">
         <button type="button" className="c-btn c-btn-main c-btn-full" onClick={async () => { const r = await sayYes({ data: { circle, key: keyed } }); if (r.ok) setAsk({ ...ask, shared: true }); }}>Yes, that's OK</button>
