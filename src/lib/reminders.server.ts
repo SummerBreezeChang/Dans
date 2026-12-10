@@ -1,6 +1,6 @@
 import { answerLine, reminderText } from './careSync.functions';
 import { routeText, sendAsk } from './linq.server';
-import { loadCircles } from './circles';
+import { loadCircles, patientName } from './circles';
 
 /** The week Dans knows starts Monday, Nov 16, 2026. Returns today's place in it (0 = Monday) and the hour, Pacific time. */
 export function todayInWeek(now = new Date()) {
@@ -31,7 +31,7 @@ export async function sendReminders(now = new Date()) {
     const person = people?.find(p => p.id === t.owner);
     const route = person ? routeText(person.phone, person.name, undefined, circles.label(circles.of(person as any))) : null;
     if (!person || !route) continue;
-    const r = await sendAsk(`remind:${t.id}:${person.id}:${date}`, route.to, route.prefix + reminderText(person.name, t.title, t.time), answerLine, t.id, person.id);
+    const r = await sendAsk(`remind:${t.id}:${person.id}:${date}`, route.to, route.prefix + reminderText(person.name, t.title, t.time, patientName(circles.of(person))), answerLine, t.id, person.id);
     if (r.ok) sent++;
   }
   return { sent };

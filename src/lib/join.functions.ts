@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
-import { loadCircles } from './circles';
+import { homeCircle, loadCircles, patientName } from './circles';
 
 // A helper joining from an invite. The invite names one person already in the circle;
 // joining fills in what they can do, when they are free and how many tasks a week.
@@ -17,7 +17,11 @@ export const getInvite = createServerFn({ method: 'GET' })
     const { leadId } = (await loadCircles(db)).of(person as any);
     if (person.id === leadId) return null;
     const { data: lead } = await db.from('care_caregivers').select('name').eq('id', leadId).maybeSingle();
-    return { name: person.name.split(' ')[0] ?? person.name, lead: lead?.name.split(' ')[0] ?? 'Your family' };
+    const circle = (await loadCircles(db)).of(person as any);
+    const name = person.name.split(' ')[0] ?? person.name;
+    const { connectLink } = await import('./setup.server');
+    // Circles made on the setup page finish with one text to Dans. The home circle works as it did.
+    return { name, lead: lead?.name.split(' ')[0] ?? 'Your family', patient: patientName(circle), textDans: circle.id === homeCircle ? null : connectLink(person.id, name) };
   });
 
 const answers = z.object({

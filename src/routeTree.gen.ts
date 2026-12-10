@@ -17,6 +17,7 @@ import { Route as CircleRouteImport } from './routes/circle'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MayaRouteImport } from './routes/maya'
 import { Route as MoreRouteImport } from './routes/more'
+import { Route as NewRouteImport } from './routes/new'
 import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as PeopleRouteImport } from './routes/people'
@@ -74,6 +75,11 @@ const MayaRoute = MayaRouteImport.update({
 const MoreRoute = MoreRouteImport.update({
   id: '/more',
   path: '/more',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NewRoute = NewRouteImport.update({
+  id: '/new',
+  path: '/new',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NotificationsRoute = NotificationsRouteImport.update({
@@ -176,6 +182,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/maya': typeof MayaRoute
   '/more': typeof MoreRoute
+  '/new': typeof NewRoute
   '/notifications': typeof NotificationsRoute
   '/onboarding': typeof OnboardingRoute
   '/people': typeof PeopleRoute
@@ -204,6 +211,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/maya': typeof MayaRoute
   '/more': typeof MoreRoute
+  '/new': typeof NewRoute
   '/notifications': typeof NotificationsRoute
   '/onboarding': typeof OnboardingRoute
   '/people': typeof PeopleRoute
@@ -233,6 +241,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/maya': typeof MayaRoute
   '/more': typeof MoreRoute
+  '/new': typeof NewRoute
   '/notifications': typeof NotificationsRoute
   '/onboarding': typeof OnboardingRoute
   '/people': typeof PeopleRoute
@@ -263,6 +272,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/maya'
     | '/more'
+    | '/new'
     | '/notifications'
     | '/onboarding'
     | '/people'
@@ -291,6 +301,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/maya'
     | '/more'
+    | '/new'
     | '/notifications'
     | '/onboarding'
     | '/people'
@@ -319,6 +330,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/maya'
     | '/more'
+    | '/new'
     | '/notifications'
     | '/onboarding'
     | '/people'
@@ -348,6 +360,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   MayaRoute: typeof MayaRoute
   MoreRoute: typeof MoreRoute
+  NewRoute: typeof NewRoute
   NotificationsRoute: typeof NotificationsRoute
   OnboardingRoute: typeof OnboardingRoute
   PeopleRoute: typeof PeopleRoute
@@ -424,6 +437,13 @@ declare module '@tanstack/react-router' {
       path: '/more'
       fullPath: '/more'
       preLoaderRoute: typeof MoreRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/new': {
+      id: '/new'
+      path: '/new'
+      fullPath: '/new'
+      preLoaderRoute: typeof NewRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/notifications': {
@@ -564,6 +584,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   MayaRoute: MayaRoute,
   MoreRoute: MoreRoute,
+  NewRoute: NewRoute,
   NotificationsRoute: NotificationsRoute,
   OnboardingRoute: OnboardingRoute,
   PeopleRoute: PeopleRoute,

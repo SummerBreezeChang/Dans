@@ -25,7 +25,7 @@ export function Check({ on }: { on: boolean }) {
 }
 
 export function Join({ who }: { who: string }) {
-  const [invite, setInvite] = useState<{ name: string; lead: string } | null | undefined>(undefined);
+  const [invite, setInvite] = useState<{ name: string; lead: string; patient: string; textDans: string | null } | null | undefined>(undefined);
   const [step, setStep] = useState(0);
   const [helps, setHelps] = useState<Help[]>([]);
   const [free, setFree] = useState<string[]>([]);
@@ -66,7 +66,7 @@ export function Join({ who }: { who: string }) {
     <div className="c-join">
       <div className="c-join-top c-join-hero">
         <span className="c-eyebrow">{invite.lead} invited you</span>
-        <h1 className="c-title c-title-big">Help Maya this week?</h1>
+        <h1 className="c-title c-title-big">Help {invite.patient} this week?</h1>
         <p className="c-body">{invite.lead} is organizing the people who want to help.</p>
         <div className="c-soft">
           <strong>Three quick questions</strong>
@@ -168,7 +168,9 @@ export function Join({ who }: { who: string }) {
         <p className="c-body">Asks come by text. 👍 for yes, 👎 to pass.</p>
       </div>
       <div className="c-join-end">
-        <p className="c-muted">You can close this page. Dans will text you.</p>
+        {invite.textDans
+          ? <><a className="c-btn c-btn-main c-btn-full" href={invite.textDans}>Text Dans to finish</a><p className="c-muted">Send the message as it is.</p></>
+          : <p className="c-muted">You can close this page. Dans will text you.</p>}
       </div>
     </div>
   );
