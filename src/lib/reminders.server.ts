@@ -1,6 +1,7 @@
 import { answerLine, reminderText } from './careSync.functions';
 import { routeText, sendAsk } from './linq.server';
 import { loadCircles, patientName } from './circles';
+import { isDated, thisMonday } from './dates';
 import { practice } from './practice/context.server';
 
 /** The week Dans knows starts Monday, Nov 16, 2026. Returns today's place in it (0 = Monday) and the hour, Pacific time. */
@@ -19,17 +20,19 @@ export function todayInWeek(now = new Date()) {
  */
 export async function sendReminders(now = new Date()) {
   const { date, day, hour } = todayInWeek(now);
-  if (day < 0 || day > 6 || hour < 7) return { sent: 0, reason: day < 0 || day > 6 ? 'outside the week' : 'before 7 AM' };
+  if (hour < 7) return { sent: 0, reason: 'before 7 AM' };
+  // The sample circle runs on its sample week. Every other circle runs on the real one.
+  const weekday = Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${thisMonday(now)}T00:00:00Z`)) / 86400000);
   const { supabaseAdmin: db } = await import('@/integrations/supabase/client.server');
   const [{ data: settings }, { data: people }, { data: tasks }] = await Promise.all([
     db.from('care_settings').select('live_sms').eq('id', 1).maybeSingle(),
     db.from('care_caregivers').select('id,name,phone,circle'),
-    db.from('care_tasks').select('id,title,day,time,owner,status,published').eq('day', day),
+    db.from('care_tasks').select('id,title,day,time,owner,status,published'),
   ]);
   if (!settings?.live_sms) return { sent: 0, reason: 'texting is off' };
   const circles = await loadCircles(db);
   let sent = 0;
-  for (const t of tasks ?? []) {
+  for (const t of (tasks ?? []).filter(x => x.day === (isDated(x.id) ? weekday : day))) {
     if (!t.published || !t.owner || (t.status !== 'assigned' && t.status !== 'accepted')) continue;
     const person = people?.find(p => p.id === t.owner);
     const route = person ? routeText(person.phone, person.name, undefined, circles.label(circles.of(person as any))) : null;

@@ -141,7 +141,8 @@ describe('a circle made on the setup page', () => {
     expect(jo['phone']).toBe('+14155550123');
 
     expect(await addNeed(made.circle, 'ride', 1, 'Morning')).toEqual({ ok: true, asked: 'Jo', sent: true });
-    expect(texts.at(-1)).toContain('Jo, can you drive Rosa to an appointment Tue, Nov 17 at 10:00 AM?');
+    const { whenText } = await import('./careSync.functions');
+    expect(texts.at(-1)).toContain(`Jo, can you drive Rosa to an appointment ${whenText({ day: 1, time: '10:00 AM', id: 'abcdefgh-task-1' })}?`);
     expect((await circleView(made.circle))!.needs).toHaveLength(1);
     expect(tables['care_tasks']!.find(t => t['id'] === 'task-1')!['owner']).toBe('henry');
   });

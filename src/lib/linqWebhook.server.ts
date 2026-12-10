@@ -160,7 +160,7 @@ export async function handlePayload(payload: any, id: string, only?: { taskId: s
       const t = tasks.find(x => x.id === i);
       return theirs(t) && t!.status === 'assigned' && !picked.includes(t!) ? [n + 1] : [];
     });
-    const one = picked.length === 1 ? `${askPhrase(picked[0]!.title, patientName(circle))}, ${whenText({ day: picked[0]!.day, time: picked[0]!.time })}` : '';
+    const one = picked.length === 1 ? `${askPhrase(picked[0]!.title, patientName(circle))}, ${whenText({ day: picked[0]!.day, time: picked[0]!.time, id: picked[0]!.id })}` : '';
     const done = answer === 'yes'
       ? `Thank you, ${name}. ${one ? `Yours: ${one}.` : `All ${picked.length} are yours.`}`
       : `No problem, ${name}. ${one ? `I've taken this off you: ${one}.` : `I've taken those ${picked.length} off you.`}`;
@@ -186,14 +186,14 @@ export async function handlePayload(payload: any, id: string, only?: { taskId: s
     }
     if (person.id === leadId) {
       await db.from('care_tasks').update({ owner: person.id, status: 'accepted', updated_at: new Date().toISOString() }).eq('id', task.id);
-      await log(`${who} took it`, `${person.name} took "${task.title}" (${whenText({ day: task.day, time: task.time })}) because nobody else was free.`);
+      await log(`${who} took it`, `${person.name} took "${task.title}" (${whenText({ day: task.day, time: task.time, id: task.id })}) because nobody else was free.`);
       await sendOnce(`wh:${id}:leadtook`, from, `Thank you, ${who}. It's yours.`);
       return Response.json({ changed: true, task: task.id, to: person.id });
     }
     await db.from('care_tasks').update({ owner: person.id, status: 'assigned', updated_at: new Date().toISOString() }).eq('id', task.id);
-    await log(`Asked ${who}`, `${lead?.name.split(' ')[0] ?? 'The lead'} said yes. Dans asked ${person.name} about "${task.title}" (${whenText({ day: task.day, time: task.time })}).`);
+    await log(`Asked ${who}`, `${lead?.name.split(' ')[0] ?? 'The lead'} said yes. Dans asked ${person.name} about "${task.title}" (${whenText({ day: task.day, time: task.time, id: task.id })}).`);
     const route = reach(person);
-    if (route) await sendAsk(`wh:${id}:new`, route.to, route.prefix + careQuestion('reassigned', person.name, task.title, { day: task.day, time: task.time }, patientName(circle)), answerLine, task.id, person.id);
+    if (route) await sendAsk(`wh:${id}:new`, route.to, route.prefix + careQuestion('reassigned', person.name, task.title, { day: task.day, time: task.time, id: task.id }, patientName(circle)), answerLine, task.id, person.id);
     await sendOnce(`wh:${id}:leadyes`, from, `Done. I asked ${who}.`);
     return Response.json({ changed: true, task: task.id, to: person.id });
   }
@@ -213,7 +213,7 @@ export async function handlePayload(payload: any, id: string, only?: { taskId: s
     return Response.json({ changed: false });
   }
   await recordAnswer(db, { personId: person.id, taskId: task.id, answer, via });
-  const at = { day: task.day, time: task.time };
+  const at = { day: task.day, time: task.time, id: task.id };
   const when = whenText(at);
 
   if (answer === 'yes') {

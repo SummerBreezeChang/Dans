@@ -128,7 +128,7 @@ export async function matchThisWeek(now = new Date(), only?: string) {
       const person = (cg ?? []).find((c: any) => c.id === t.owner);
       const route = person ? routeText(person.phone, person.name, undefined, circles.label(circle)) : null;
       if (!person || !route) continue;
-      const at = { day: t.day, time: t.time };
+      const at = { day: t.day, time: t.time, id: t.id };
       const r = await sendAsk(smsKey(t.id, person.id, 'assigned', at), route.to, route.prefix + careQuestion('assigned', person.name, t.title, at, patientName(circle)), answerLine, t.id, person.id);
       if (r.ok) texted++;
     }
@@ -146,7 +146,13 @@ export async function runWeeklyCycle(now = new Date()) {
   const { date, hour } = todayInWeek(now);
   if (hour < 7) return { step: 'too early' };
   const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
-  if (weekday === 1) return { step: 'check-in', ...(await sendCheckins(now)) };
+  if (weekday === 1) {
+    // This week's visits become jobs before anyone is asked when they are free.
+    const { supabaseAdmin: db } = await import('@/integrations/supabase/client.server');
+    const { fillWeek } = await import('./visits.server');
+    for (const c of (await loadCircles(db)).all) await fillWeek(db as never, c.id, now);
+    return { step: 'check-in', ...(await sendCheckins(now)) };
+  }
   if (weekday === 2) {
     const { supabaseAdmin: db } = await import('@/integrations/supabase/client.server');
     const circles = await loadCircles(db);
