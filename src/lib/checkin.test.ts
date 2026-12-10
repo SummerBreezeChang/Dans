@@ -12,6 +12,14 @@ import { readReply } from './answers';
 const person = (id: string, cap = 3, helps?: Caregiver['helps']): Caregiver => ({ id, name: id, initials: id.slice(0, 2), role: 'Secondary Caregiver', visibility: 'Task-only', cap, availability: ['0-Morning'], ...(helps ? { helps } : {}) });
 const answers = (...a: WeekAnswer[]) => new Map(a.map(x => [x.person, x]));
 
+describe('week dates', () => {
+  it('names the days a week covers', async () => {
+    const { weekRange } = await import('./checkin');
+    expect(weekRange('2026-12-07')).toBe('Dec 7 to 13');
+    expect(weekRange('2026-11-30')).toBe('Nov 30 to Dec 6');
+  });
+});
+
 describe('the Monday check-in', () => {
   it('finds the Monday of any day in the week', () => {
     expect(weekStart('2026-11-16')).toBe('2026-11-16');
