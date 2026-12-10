@@ -320,4 +320,3 @@
 :where(button.c-tap)>.c-line{flex:1}
 /* The Dans face, so a page from a text reads as someone. */
 .c-dans{display:flex;align-items:center;gap:12px}
-.c-dans img{border-radius:14px}
