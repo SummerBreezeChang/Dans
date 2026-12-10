@@ -55,6 +55,11 @@ export async function handleLinqWebhook(request: Request): Promise<Response> {
 
   let payload: any;
   try { payload = JSON.parse(body); } catch { return Response.json({ error: 'Invalid JSON' }, { status: 400 }); }
+  return handlePayload(payload, id);
+}
+
+/** Everything that happens once a message is known to be genuine. The practice screen starts here. */
+export async function handlePayload(payload: any, id: string): Promise<Response> {
   const { from, messageId, answer, note, reaction } = await readEvent(payload);
   if (!from) return Response.json({ ignored: true });
   // Someone connecting their phone from the setup page. They text first, so their number is never typed in.
