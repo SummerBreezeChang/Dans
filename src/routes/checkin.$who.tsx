@@ -12,7 +12,7 @@ export const Route = createFileRoute('/checkin/$who')({
     { name: 'description', content: 'Open to see what is needed.' },
     { property: 'og:title', content: 'Share your availability' },
     { property: 'og:description', content: 'Same as last week, or new times?' },
-    { property: 'og:image', content: 'https://dans-support.vercel.app/card-checkin-2.png' },
+    { property: 'og:image', content: 'https://dans-support.vercel.app/card-checkin-3.png' },
     { name: 'twitter:card', content: 'summary_large_image' },
   ] }),
   component: Page,

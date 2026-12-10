@@ -63,7 +63,7 @@ export function Checkin({ who }: { who: string }) {
   if (step === 'done' || step === 'none') return (
     <div className="c-join">
       <div className="c-join-top c-join-hero">
-        <span className="c-dans"><img src="/icon.svg" alt="" width="48" height="48" /></span>
+        <span className="c-dans"><img src="/dans-face.svg" alt="" width="53" height="52" /></span>
         <h1 className="c-title c-title-big">Thank you, {info.name}.</h1>
         <p className="c-body">{step === 'done' ? 'Dans will ask you about what fits.' : "We'll leave you out this week."}</p>
       </div>
@@ -142,7 +142,7 @@ export function Checkin({ who }: { who: string }) {
   return (
     <div className="c-join">
       <div className="c-join-top">
-        <span className="c-dans"><img src="/icon.svg" alt="" width="48" height="48" /><span className="c-eyebrow">Dans · This week</span></span>
+        <span className="c-dans"><img src="/dans-face.svg" alt="" width="53" height="52" /><span className="c-eyebrow">Dans · This week</span></span>
         <h1 className="c-title c-title-big">Same as last week?</h1>
         <ul className="c-people">
           <li className="c-person"><span className="c-stack c-grow"><strong>Helping with</strong><small>{helpPhrase(info.presets.helps)}</small></span></li>
