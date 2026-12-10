@@ -176,7 +176,7 @@ describe('the story by text', () => {
     tables['care_caregivers']!.find(p => p['id'] === 'henry')!['phone'] = phone;
     tables['care_tasks']!.push({ ...tables['care_tasks']![0], id: 'task-2', owner: 'summer', title: 'Prepare oncology questions' });
     await handleLinqWebhook(incoming('w2', from('week')));
-    expect(texts[0]).toContain('Henry, your week with Maya A');
+    expect(texts[0]).toContain('Henry, your week with Maya');
     expect(texts[0]).not.toContain('oncology');
     expect(texts[0]).not.toContain('In the circle');
   });
@@ -205,6 +205,14 @@ describe('the story by text', () => {
     await handleLinqWebhook(incoming('w5', from('team hello')));
     expect(texts).toContain("[Maya B · Ana] Dev to Maya B's circle: hello");
     expect(texts).toContain('Sent to 2 people in the circle.');
+  });
+
+  it('sends TEAM to the circle Dans last asked about, not the first one', async () => {
+    for (const id of ['summer', 'bdev']) tables['care_caregivers']!.find(p => p['id'] === id)!['phone'] = phone;
+    tables['care_sms_log'] = [{ key: 'ask:m-b', recipient: `b-task-1|bana|${phone}` }];
+    await handleLinqWebhook(incoming('w6', from('team hello')));
+    expect(texts).toContain("[Maya B · Ana] Dev to Maya B's circle: hello");
+    expect(texts.some(t => t.includes('Maya A'))).toBe(false);
   });
 
   it('removing someone frees their jobs and leaves the lead', async () => {
