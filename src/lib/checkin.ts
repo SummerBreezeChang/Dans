@@ -5,7 +5,7 @@ import type { Caregiver, Help } from './assignmentEngine';
 
 export const checkinTitle = 'Week check-in';
 export const sentTitle = 'Check-in sent';
-export const checkinAnswerLine = '\u{1F44D} reply YES for the same, or tap the card below';
+export const checkinAnswerLine = '\u{1F44D} for the same, or tap the card below';
 
 /** A person's usual week: what they help with, when they are free, how many a week. */
 export interface Presets { helps: Help[] | null; availability: string[]; cap: number }

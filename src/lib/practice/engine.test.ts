@@ -54,7 +54,7 @@ describe('practice screen', () => {
   it('sends one numbered list, and a plain yes takes all of it', async () => {
     const r = await play(...monday, { type: 'text', who: 'henry', text: 'yes' });
     expect(r.said('henry').filter(t => t.includes('can you'))).toHaveLength(1);
-    expect(r.said('henry').some(t => t.includes('1. Thu') && t.includes('YES 2 for one'))).toBe(true);
+    expect(r.said('henry').some(t => t.includes('1. Thu') && t.includes('or reply like'))).toBe(true);
     expect(theirs(r, 'Henry').length).toBeGreaterThan(1);
     expect(theirs(r, 'Henry').every(s => s === 'yes')).toBe(true);
   });

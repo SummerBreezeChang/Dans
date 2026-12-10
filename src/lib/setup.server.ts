@@ -51,7 +51,7 @@ export async function connectPhone(from: string, text: string, eventId: string):
   if (error) return null;
   const circle = (await loadCircles(db)).of(person as any);
   const when = id === circle.leadId ? 'when something needs you' : `when ${circle.patient} needs something`;
-  await sendOnce(`wh:${eventId}:connected`, from, `Thanks, ${first(person.name)}. You're connected. I'll text you ${when}. Text WEEK to see who's doing what, TEAM and your words to tell everyone, or FREE or BUSY with a day to change your times.`);
+  await sendOnce(`wh:${eventId}:connected`, from, `Thanks, ${first(person.name)}. You're connected. I'll text you ${when}.`);
   return id;
 }
 

@@ -48,7 +48,7 @@ export const whenText = (when: When) => isDated(when.id)
   : when.day === 7 ? `Mon, Nov 23 at ${when.time}` : `${shortDays[when.day] ?? ''}, Nov ${16 + when.day} at ${when.time}`;
 
 /** How to answer any ask: one tap, or one word. */
-export const answerLine = '\u{1F44D} reply YES / \u{1F44E} reply PASS';
+export const answerLine = '\u{1F44D} for yes, \u{1F44E} to pass';
 
 /** Turns a task title into what follows "can you". Rides and pickups name Maya, not the reason. */
 export function askPhrase(title: string, patient = 'Maya') {
