@@ -1,4 +1,4 @@
-import { homeCircle, inCircle, loadCircles, patientName } from './circles';
+import { byWhen, homeCircle, inCircle, loadCircles, patientName } from './circles';
 import { parseAskRef, routeText, sendOnce, toE164 } from './linq.server';
 
 // Three things anyone in a circle can text at any time:
@@ -43,7 +43,7 @@ const plain = (title: string) => (/^ride to /i.test(title) ? 'Ride to appointmen
 /** The week as one person may see it. The home circle promised helpers see only their own tasks. */
 export function weekText(patient: string, me: any, circle: { id: string; leadId: string }, people: any[], tasks: any[]) {
   const own = circle.id === homeCircle && me.id !== circle.leadId;
-  const shown = tasks.filter(t => t.published && t.status !== 'done' && (!own || t.owner === me.id)).sort((a, b) => a.day - b.day);
+  const shown = tasks.filter(t => t.published && t.status !== 'done' && (!own || t.owner === me.id)).sort(byWhen);
   const who = (t: any) => {
     const p = people.find(x => x.id === t.owner);
     if (!p) return 'needs someone';

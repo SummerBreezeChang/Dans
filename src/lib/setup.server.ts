@@ -1,7 +1,7 @@
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { helpKinds } from './join.functions';
 import { answerLine, careQuestion } from './careSync.functions';
-import { homeCircle, inCircle, loadCircles, patientName } from './circles';
+import { byWhen, homeCircle, inCircle, loadCircles, patientName } from './circles';
 import { routeText, sendAsk, sendOnce, toE164 } from './linq.server';
 import { fits } from './weekPlan';
 import type { CareTask, Caregiver, Category, Help, Slot } from './assignmentEngine';
@@ -90,7 +90,7 @@ export async function circleView(circle: string) {
     yesKey: sign(`yes:${circle}`),
     lead: { name: lead?.name ?? 'You', connected: !!lead?.phone, textDans: lead ? connectLink(lead.id, lead.name) : null },
     helpers: r.people.filter(p => p.id !== r.circle.leadId).map(p => ({ id: p.id as string, name: p.name as string, joined: p.availability.length > 0, connected: !!p.phone })),
-    needs: r.tasks.sort((a, b) => a.day - b.day).map(t => ({ id: t.id as string, title: t.title as string, day: t.day as number, time: t.time as string, who: name(t.owner), owner: (t.owner ?? null) as string | null, status: t.status as string })),
+    needs: r.tasks.sort(byWhen).map(t => ({ id: t.id as string, title: t.title as string, day: t.day as number, time: t.time as string, who: name(t.owner), owner: (t.owner ?? null) as string | null, status: t.status as string })),
   };
 }
 

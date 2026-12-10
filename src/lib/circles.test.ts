@@ -215,6 +215,12 @@ describe('the story by text', () => {
     expect(texts.some(t => t.includes('Maya A'))).toBe(false);
   });
 
+  it('lists a day in time order', async () => {
+    const { byWhen } = await import('./circles');
+    const times = ['6:00 PM', '8:00 AM', '12:30 PM', '9:00 AM'].map(time => ({ day: 3, time }));
+    expect(times.sort(byWhen).map(t => t.time)).toEqual(['8:00 AM', '9:00 AM', '12:30 PM', '6:00 PM']);
+  });
+
   it('removing someone frees their jobs and leaves the lead', async () => {
     vi.stubEnv('SETUP_CODE', 'storycode');
     const { editHelper } = await import('./setup.server');

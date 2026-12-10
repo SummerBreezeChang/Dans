@@ -23,3 +23,10 @@ export const patientName = (c: Circle) => (c.id === homeCircle ? 'Maya' : c.pati
 
 export const inCircle = <T extends { circle?: string | null }>(rows: T[] | null | undefined, id: string) =>
   (rows ?? []).filter(r => (r.circle ?? homeCircle) === id);
+
+/** "8:00 AM" comes before "12:30 PM", which comes before "6:00 PM". */
+const minutes = (time: string) => {
+  const m = /^(\d{1,2}):(\d{2})\s*([AP])M/i.exec(time ?? '');
+  return m ? ((Number(m[1]) % 12) + (m[3]!.toUpperCase() === 'P' ? 12 : 0)) * 60 + Number(m[2]) : 0;
+};
+export const byWhen = (a: { day: number; time: string }, b: { day: number; time: string }) => a.day - b.day || minutes(a.time) - minutes(b.time);
