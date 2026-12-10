@@ -21,7 +21,7 @@ const first = (name: string) => name.split(' ')[0] ?? name;
 const thisWeek = (now = new Date()) => weekStart(todayInWeek(now).date);
 
 export const mayaQuestion = (week: string) => `Good morning, Maya. This is for ${weekRange(week)}. Same help as usual?`;
-export const mayaAnswerLine = 'Reply SAME, CHANGE or NO HELP.';
+export const mayaAnswerLine = 'Just reply same, change or no help.';
 
 /** Every answer Maya has given, newest first. */
 async function answers(db: Db) {

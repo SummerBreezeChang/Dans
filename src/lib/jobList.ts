@@ -2,7 +2,7 @@
 
 import { askPhrase, whenText } from './careSync.functions';
 
-export const listAnswerLine = '\u{1F44D} reply YES for all, YES 2 for one, or NO 2 to pass';
+export const listAnswerLine = '\u{1F44D} for all of them, or reply like “yes 2”';
 
 export const listQuestion = (name: string, jobs: { id?: string; title: string; day: number; time: string }[], patient: string) =>
   `${name.split(' ')[0]}, can you take these?\n\n${jobs.map((j, i) => `${i + 1}. ${whenText({ day: j.day, time: j.time, ...(j.id ? { id: j.id } : {}) })}: ${askPhrase(j.title, patient)}`).join('\n')}`;
