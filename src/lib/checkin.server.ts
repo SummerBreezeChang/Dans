@@ -56,7 +56,7 @@ export async function sendCheckins(now = new Date()) {
     for (const p of peopleFromRows(inCircle(cg, circle.id)).filter(x => x.id !== circle.leadId)) {
       const route = routeText(p.contact, p.name, undefined, circles.label(circle));
       if (!route) continue;
-      const r = await sendAsk(`checkin:${week}:${p.id}`, route.to, route.prefix + checkinQuestion(p.name, presetsOf(p)), checkinAnswerLine, week, p.id, 'checkin');
+      const r = await sendAsk(`checkin:${week}:${p.id}`, route.to, route.prefix + checkinQuestion(p.name, presetsOf(p), week), checkinAnswerLine, week, p.id, 'checkin');
       if (r.ok) { inThis++; await sendCard(`checkin-card:${week}:${p.id}`, route.to, checkinLink(p.id)); }
     }
     if (inThis) await db.from('care_activity').insert({ title: sentTitle, detail: week, circle: circle.id });
@@ -68,7 +68,7 @@ export async function sendCheckins(now = new Date()) {
 /** One person's check-in, sent to the phone that asked for it. For testing: nobody else is texted. */
 export async function sendCheckinTo(db: Db, to: string, person: Caregiver, label: string | undefined, prefix: string, key: string) {
   const week = thisWeek(new Date());
-  const r = await sendAsk(`checkin-test:${key}`, to, prefix + checkinQuestion(person.name, presetsOf(person)), checkinAnswerLine, week, person.id, 'checkin');
+  const r = await sendAsk(`checkin-test:${key}`, to, prefix + checkinQuestion(person.name, presetsOf(person), week), checkinAnswerLine, week, person.id, 'checkin');
   if (r.ok) await sendCard(`checkin-test-card:${key}`, to, checkinLink(person.id));
   return r.ok;
 }

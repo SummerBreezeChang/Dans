@@ -17,14 +17,14 @@ export const getCheckin = createServerFn({ method: 'GET' })
   .handler(async ({ data }) => {
     const { supabaseAdmin: db } = await import('@/integrations/supabase/client.server');
     const { peopleFromRows, presetsOf, weekAnswers } = await import('./checkin.server');
-    const { weekStart } = await import('./checkin');
+    const { weekRange, weekStart } = await import('./checkin');
     const { todayInWeek } = await import('./reminders.server');
     const { loadCircles } = await import('./circles');
     const { data: cg } = await db.from('care_caregivers').select('*').eq('id', data.who).limit(1);
     const person = peopleFromRows(cg)[0];
     if (!person || person.id === (await loadCircles(db)).of(cg?.[0] as any).leadId) return null;
     const answered = (await weekAnswers(db, weekStart(todayInWeek().date))).get(person.id)?.answer ?? null;
-    return { name: person.name.split(' ')[0] ?? person.name, presets: presetsOf(person), answered };
+    return { name: person.name.split(' ')[0] ?? person.name, presets: presetsOf(person), answered, week: weekRange(weekStart(todayInWeek().date)) };
   });
 
 /** This week's answer: the same as last week, a change, or "I can't help this week". */

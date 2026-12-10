@@ -18,6 +18,14 @@ export function weekStart(date: string) {
   return d.toISOString().slice(0, 10);
 }
 
+/** "Dec 7 to 13", or "Nov 30 to Dec 6", from the Monday of a week. */
+export function weekRange(monday: string) {
+  const from = new Date(`${monday}T00:00:00Z`);
+  const to = new Date(from.getTime() + 6 * 86400000);
+  const month = (d: Date) => d.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' });
+  return `${month(from)} ${from.getUTCDate()} to ${month(from) === month(to) ? '' : `${month(to)} `}${to.getUTCDate()}`;
+}
+
 const phrase: Record<Help, string> = { Rides: 'rides', Meals: 'meals', Pickups: 'pickups', 'At home': 'help at home', 'Calls and paperwork': 'calls and paperwork' };
 
 /** "Rides and meals". Someone with no list helps with anything. */
@@ -29,7 +37,7 @@ export function helpPhrase(helps: Help[] | null | undefined) {
 }
 
 /** The Monday text. Wording to be approved by Summer. */
-export const checkinQuestion = (name: string, presets: Presets) => `${name.split(' ')[0]}, same as last week? ${helpPhrase(presets.helps)}, up to ${presets.cap} a week.`;
+export const checkinQuestion = (name: string, presets: Presets, week?: string) => `${name.split(' ')[0]}, same as last week? ${helpPhrase(presets.helps)}, up to ${presets.cap} a week.${week ? ` This is for ${weekRange(week)}.` : ''}`;
 /** What a helper who says CHANGE is sent, after a plain reply. */
 export const changeText = (name: string, link: string) => `No problem, ${name.split(' ')[0]}. Tell us what changed: ${link}`;
 

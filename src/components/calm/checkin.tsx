@@ -142,14 +142,14 @@ export function Checkin({ who }: { who: string }) {
   return (
     <div className="c-join">
       <div className="c-join-top">
-        <span className="c-dans"><img src="/dans-face.svg" alt="" width="53" height="52" /><span className="c-eyebrow">Dans · This week</span></span>
+        <span className="c-dans"><img src="/dans-face.svg" alt="" width="53" height="52" /><span className="c-eyebrow">Dans · {info.week}</span></span>
         <h1 className="c-title c-title-big">Same as last week?</h1>
         <ul className="c-people">
           <li className="c-person"><span className="c-stack c-grow"><strong>Helping with</strong><small>{helpPhrase(info.presets.helps)}</small></span></li>
           <li className="c-person"><span className="c-stack c-grow"><strong>Free</strong><small>{info.presets.availability.length} times a week</small></span></li>
           <li className="c-person"><span className="c-stack c-grow"><strong>At most</strong><small>{info.presets.cap} a week</small></span></li>
         </ul>
-        {info.answered && <p className="c-muted">You can change your answer until Dans matches the week.</p>}
+        {info.answered && <p className="c-muted text-pretty">You already answered. You can change it until Tuesday at 7 AM.</p>}
         {failed && <p className="c-body" role="alert">That didn't save. Try again.</p>}
       </div>
       <div className="c-join-end">
