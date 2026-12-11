@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from '@tanstack/react-router';
 import { addCircleHelper, addCircleNeed, addCircleVisit, editCircleVisit, removeCircleVisit, assignCircleNeed, editCircleHelper, getCircle, getSetupOpen, getShareAsk, sayYes, startCircle } from '@/lib/setup.functions';
 import { needKinds, type NeedKind } from '@/lib/setup';
-import { helpAround, jobsFor, repeats, visitKinds, type HelpAround, type SavedVisit } from '@/lib/visits';
+import { clock, dateLabel, helpAround, jobsFor, repeats, visitKinds, type HelpAround, type SavedVisit } from '@/lib/visits';
 import { TeamHome, TeamShell, TeamSummary, TeamVisit, TeamVisits, type TeamTab } from './team';
 
 // Starting a new circle on a phone. Drawn in Paper, "9 · Three circles, plan to share". One question per screen.
@@ -216,6 +216,14 @@ function CirclePage({ circle, keyed, tab, visit }: { circle: string; keyed: stri
   );
 }
 
+/** Opens the phone's own picker. Desktop browsers need to be asked. */
+const openPicker = (e: { currentTarget: HTMLInputElement }) => { try { e.currentTarget.showPicker(); } catch { /* the phone opens it by itself */ } };
+
+/** One row of the visit form: what it is, what is chosen, and the phone's own control laid over it (Paper, B6). */
+function Pick({ label, shown, children }: { label: string; shown: string; children: ReactNode }) {
+  return <label className="c-pick"><span>{label}</span><strong>{shown}</strong>{children}</label>;
+}
+
 function AddVisit({ circle, keyed, patient, edit, onDone, onBack }: { circle: string; keyed: string; patient: string; edit?: SavedVisit | undefined; onDone: (line: string, id: string) => void; onBack: () => void }) {
   const [step, setStep] = useState(0);
   const [what, setWhat] = useState<(typeof visitKinds)[number]>(edit?.what ?? 'Chemotherapy');
@@ -248,19 +256,30 @@ function AddVisit({ circle, keyed, patient, edit, onDone, onBack }: { circle: st
         <div className="c-step"><button type="button" className="c-link" onClick={step ? () => setStep(0) : onBack}>Back</button><span className="c-eyebrow">{step + 1} of 2</span></div>
         {step === 0 ? <>
           <h1 className="c-title c-title-big text-balance">{edit ? 'Edit visit' : 'Add a visit'}</h1>
-          <div className="c-chips">{visitKinds.map(k => chip(k, what === k, () => setWhat(k)))}</div>
-          <label className="c-field">First date<input type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
-          <label className="c-field">Time<input type="time" value={time} onChange={e => setTime(e.target.value)} /></label>
-          <span className="c-eyebrow">Repeats</span>
-          <div className="c-chips">{repeats.map(r => chip(r.label, every === r.weeks, () => setEvery(r.weeks)))}</div>
-          {every > 0 && <>
-            <span className="c-eyebrow">How many visits</span>
-            <div className="c-stepper">
-              <button type="button" className="c-stepper-btn" aria-label="One fewer" disabled={times <= 2} onClick={() => setTimes(times - 1)}>−</button>
-              <span className="c-stepper-num" aria-live="polite">{times}</span>
-              <button type="button" className="c-stepper-btn" aria-label="One more" disabled={times >= 26} onClick={() => setTimes(times + 1)}>+</button>
-            </div>
-          </>}
+          <div className="c-picks">
+            <Pick label="Visit" shown={what}>
+              <select aria-label="Visit" value={what} onChange={e => setWhat(e.target.value as typeof what)}>{visitKinds.map(k => <option key={k}>{k}</option>)}</select>
+            </Pick>
+            <Pick label="First date" shown={date ? dateLabel(date) : 'Choose'}>
+              <input type="date" aria-label="First date" value={date} onClick={openPicker} onChange={e => setDate(e.target.value)} />
+            </Pick>
+            <Pick label="Time" shown={time ? clock(time) : 'Choose'}>
+              <input type="time" aria-label="Time" value={time} onClick={openPicker} onChange={e => setTime(e.target.value)} />
+            </Pick>
+            <Pick label="Repeats" shown={repeats[every]!.label}>
+              <select aria-label="Repeats" value={every} onChange={e => setEvery(Number(e.target.value))}>{repeats.map(r => <option key={r.weeks} value={r.weeks}>{r.label}</option>)}</select>
+            </Pick>
+            {every > 0 && (
+              <div className="c-pick c-pick-count">
+                <span>How many visits</span>
+                <span className="c-count">
+                  <button type="button" aria-label="One fewer" disabled={times <= 2} onClick={() => setTimes(times - 1)}>−</button>
+                  <strong aria-live="polite">{times}</strong>
+                  <button type="button" aria-label="One more" disabled={times >= 26} onClick={() => setTimes(times + 1)}>+</button>
+                </span>
+              </div>
+            )}
+          </div>
         </> : <>
           <h1 className="c-title c-title-big text-balance">The help around it</h1>
           <p className="c-body text-pretty">Keep what {patient} needs. Helpers see the job, never the reason.</p>
