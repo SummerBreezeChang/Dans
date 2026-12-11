@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router';
 import type { CareTask, Category, Slot } from '@/lib/assignmentEngine';
 import { doesWhat, numberWord } from '@/lib/week';
 import { weekRange } from '@/lib/checkin';
-import { clock, dateLabel, jobsFor, repeats, type SavedVisit } from '@/lib/visits';
+import { clock, dateLabel, jobsFor, repeats, visitName, type SavedVisit } from '@/lib/visits';
 import { LineRow, NavIcon } from './parts';
 import { WhoList } from './who';
 
@@ -214,7 +214,7 @@ export function TeamVisits({ circle, keyed, view, onAddVisit, said }: { circle: 
           {view.visits.map(v => (
             <li key={v.id}>
               <Link to="/new" search={{ c: circle, k: keyed, tab: 'visits', v: v.id }} className="c-tap c-person">
-                <span className="c-stack c-grow"><strong>{v.what}</strong><small className="text-pretty">{when(v)}{v.every ? `. ${repeats[v.every]!.label}` : ''}</small></span>
+                <span className="c-stack c-grow"><strong>{visitName(v)}</strong><small className="text-pretty">{when(v)}{v.every ? `. ${repeats[v.every]!.label}` : ''}</small></span>
                 <span className="c-link">Open</span>
               </Link>
             </li>
@@ -240,7 +240,7 @@ export function TeamVisit({ circle, keyed, view, id, onPick, onEdit, onRemove, s
     <>
       {back}
       <header className="c-head c-head-tight">
-        <h1 className="c-title text-balance">{visit.what}</h1>
+        <h1 className="c-title text-balance">{visitName(visit)}</h1>
         <p className="c-body">{when(visit)}</p>
         {visit.every > 0 && <p className="c-muted">{repeats[visit.every]!.label}, {visit.times} visits</p>}
       </header>

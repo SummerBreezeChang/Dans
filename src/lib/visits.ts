@@ -11,8 +11,11 @@ export const helpAround = {
 } as const;
 export type HelpAround = keyof typeof helpAround;
 
-export interface Visit { what: (typeof visitKinds)[number]; date: string; time: string; every: number; times: number; help: HelpAround[] }
+export interface Visit { what: (typeof visitKinds)[number]; other?: string | undefined; date: string; time: string; every: number; times: number; help: HelpAround[] }
 export interface SavedVisit extends Visit { id: string }
+
+/** What the lead calls the visit: the typed name for "Other visit", else the type. */
+export const visitName = (v: Pick<Visit, 'what' | 'other'>) => (v.what === 'Other visit' && v.other ? v.other : v.what);
 
 const addDays = (date: string, n: number) => {
   const d = new Date(`${date}T12:00:00Z`);

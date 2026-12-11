@@ -334,3 +334,5 @@
 .c-pick-help.is-on{background:var(--mint-soft);color:var(--ink)}
 .c-pick-help:not(.is-on) strong{font-weight:400;color:var(--muted-foreground)}
 .c-picks-note{margin-top:-8px;font-size:15px;line-height:22px;color:var(--muted-foreground)}
+.c-pick-type input{position:static;flex:1;min-width:0;height:44px;opacity:1;padding:0;background:transparent;font-family:inherit;font-weight:600;color:var(--ink);text-align:right;outline:none;cursor:text}
+.c-pick-type input::placeholder{font-weight:400;color:var(--muted-foreground)}
