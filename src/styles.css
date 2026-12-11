@@ -320,3 +320,13 @@
 :where(button.c-tap)>.c-line{flex:1}
 /* The Dans face, so a page from a text reads as someone. */
 .c-dans{display:flex;align-items:center;gap:12px}
+.c-picks{display:flex;flex-direction:column;gap:8px}
+.c-pick{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:0 16px;border-radius:14px;background:var(--surface);font-size:15px;line-height:20px;color:var(--muted-foreground)}
+.c-pick strong{font-size:16px;font-weight:600;color:var(--ink);text-align:right}
+.c-pick select,.c-pick input{position:absolute;inset:0;width:100%;height:100%;border:0;opacity:0;font-size:16px;cursor:pointer}
+.c-pick:focus-within{outline:2px solid var(--ink);outline-offset:2px}
+.c-pick-count{padding-right:4px}
+.c-count{display:flex;align-items:center}
+.c-count button{width:44px;height:44px;border:0;background:transparent;font-family:inherit;font-size:20px;line-height:24px;color:var(--ink)}
+.c-count button:disabled{color:var(--muted-foreground)}
+.c-count strong{width:28px;text-align:center}
