@@ -282,20 +282,19 @@ function AddVisit({ circle, keyed, patient, edit, onDone, onBack }: { circle: st
           </div>
         </> : <>
           <h1 className="c-title c-title-big text-balance">The help around it</h1>
-          <p className="c-body text-pretty">Keep what {patient} needs. Helpers see the job, never the reason.</p>
-          <ul className="c-people">
+          <div className="c-picks">
             {(Object.keys(helpAround) as HelpAround[]).map(k => {
               const on = help.includes(k);
               const at = jobsFor({ ...visit, help: [k] }, patient)[0]!.time;
               return (
-                <li key={k}>
-                  <button type="button" className={on ? 'c-tap c-person is-joined' : 'c-tap c-person'} aria-pressed={on} onClick={() => setHelp(on ? help.filter(x => x !== k) : [...help, k])}>
-                    <span className="c-stack c-grow"><strong>{helpAround[k]}</strong><small>{on ? at : 'Not needed'}</small></span>
-                  </button>
-                </li>
+                <button type="button" key={k} className={on ? 'c-pick c-pick-help is-on' : 'c-pick c-pick-help'} aria-pressed={on} onClick={() => setHelp(on ? help.filter(x => x !== k) : [...help, k])}>
+                  <span>{k === 'sit' ? `Someone to sit with ${patient}` : helpAround[k]}</span>
+                  <strong>{on ? at : 'Not needed'}</strong>
+                </button>
               );
             })}
-          </ul>
+          </div>
+          <p className="c-picks-note text-balance">Tap what {patient} needs. Helpers see the job, never the reason.</p>
           {failed && <p className="c-body text-pretty" role="alert">That didn't save. Try again.</p>}
         </>}
       </div>
