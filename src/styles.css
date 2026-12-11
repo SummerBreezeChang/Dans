@@ -330,3 +330,7 @@
 .c-count button{width:44px;height:44px;border:0;background:transparent;font-family:inherit;font-size:20px;line-height:24px;color:var(--ink)}
 .c-count button:disabled{color:var(--muted-foreground)}
 .c-count strong{width:28px;text-align:center}
+.c-pick-help{width:100%;border:0;font-family:inherit;text-align:left;cursor:pointer}
+.c-pick-help.is-on{background:var(--mint-soft);color:var(--ink)}
+.c-pick-help:not(.is-on) strong{font-weight:400;color:var(--muted-foreground)}
+.c-picks-note{margin-top:-8px;font-size:15px;line-height:22px;color:var(--muted-foreground)}
