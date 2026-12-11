@@ -227,6 +227,7 @@ function Pick({ label, shown, children }: { label: string; shown: string; childr
 function AddVisit({ circle, keyed, patient, edit, onDone, onBack }: { circle: string; keyed: string; patient: string; edit?: SavedVisit | undefined; onDone: (line: string, id: string) => void; onBack: () => void }) {
   const [step, setStep] = useState(0);
   const [what, setWhat] = useState<(typeof visitKinds)[number]>(edit?.what ?? 'Chemotherapy');
+  const [other, setOther] = useState(edit?.other ?? '');
   const [date, setDate] = useState(edit?.date ?? '');
   const [time, setTime] = useState(edit?.time ?? '10:00');
   const [every, setEvery] = useState<number>(edit?.every ?? 0);
@@ -235,7 +236,8 @@ function AddVisit({ circle, keyed, patient, edit, onDone, onBack }: { circle: st
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  const visit = { what, date, time, every, times: every ? times : 1, help };
+  const unnamed = what === 'Other visit' && !other.trim();
+  const visit = { what, ...(what === 'Other visit' ? { other: other.trim() } : {}), date, time, every, times: every ? times : 1, help };
   const save = async () => {
     setSaving(true); setFailed(false);
     try {
@@ -260,6 +262,9 @@ function AddVisit({ circle, keyed, patient, edit, onDone, onBack }: { circle: st
             <Pick label="Visit" shown={what}>
               <select aria-label="Visit" value={what} onChange={e => setWhat(e.target.value as typeof what)}>{visitKinds.map(k => <option key={k}>{k}</option>)}</select>
             </Pick>
+            {what === 'Other visit' && (
+              <label className="c-pick c-pick-type"><span>Name it</span><input value={other} maxLength={30} placeholder="Type a name" autoFocus onChange={e => setOther(e.target.value)} /></label>
+            )}
             <Pick label="First date" shown={date ? dateLabel(date) : 'Choose'}>
               <input type="date" aria-label="First date" value={date} onClick={openPicker} onChange={e => setDate(e.target.value)} />
             </Pick>
@@ -299,7 +304,7 @@ function AddVisit({ circle, keyed, patient, edit, onDone, onBack }: { circle: st
         </>}
       </div>
       <div className="c-join-end">
-        <button type="button" className="c-btn c-btn-main c-btn-full" disabled={!date || !time || saving || (step === 1 && !help.length)} onClick={() => (step === 0 ? setStep(1) : void save())}>{step === 0 ? (date ? 'Continue' : 'Pick a date') : saving ? 'Saving' : edit ? 'Save changes' : 'Add to the plan'}</button>
+        <button type="button" className="c-btn c-btn-main c-btn-full" disabled={!date || !time || unnamed || saving || (step === 1 && !help.length)} onClick={() => (step === 0 ? setStep(1) : void save())}>{step === 0 ? (unnamed ? 'Name the visit' : date ? 'Continue' : 'Pick a date') : saving ? 'Saving' : edit ? 'Save changes' : 'Add to the plan'}</button>
       </div>
     </div>
   );

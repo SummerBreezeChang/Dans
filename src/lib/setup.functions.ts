@@ -67,6 +67,7 @@ export const addCircleNeed = createServerFn({ method: 'POST' })
 
 const visit = z.object({
   what: z.enum(visitKinds),
+  other: z.string().trim().max(30).optional(),
   date: z.string().regex(/^20\d\d-\d\d-\d\d$/),
   time: z.string().regex(/^\d\d:\d\d$/),
   every: z.number().int().min(0).max(3),
